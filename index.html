@@ -19,7 +19,7 @@ button{font:inherit;color:inherit;background:#2a2a34;border:2px solid #555566;bo
 </head>
 <body>
 <style>
-#hud{width:100%;max-width:560px;display:flex;justify-content:space-between;align-items:center;padding:6px 8px;gap:6px}
+#hud{position:relative;z-index:3;width:100%;max-width:560px;display:flex;justify-content:space-between;align-items:center;padding:6px 8px;gap:6px}
 #score{display:flex;gap:8px;flex-wrap:wrap;font-weight:bold;font-size:12px}#hud button{white-space:nowrap}
 #hud button{padding:4px 10px;font-size:12px}
 #wrap{position:relative;line-height:0}
@@ -36,7 +36,7 @@ canvas{image-rendering:pixelated;background:#000}
 #code{font:inherit;color:#eee;background:#000;border:2px solid #555566;border-radius:8px;padding:8px;width:6.5em;text-align:center;text-transform:uppercase;-webkit-user-select:text;user-select:text;font-size:16px}
 #go{background:#2f7d32;border-color:#6fd373;font-weight:bold;padding:12px 34px}
 </style>
-<div id="hud"><div id="score"></div><div class="row"><span id="clock"></span><button id="snd">Sound on</button><button id="quit">Menu</button></div></div>
+<div id="hud"><div id="score"></div><div class="row"><span id="clock"></span><button id="view">3D</button><button id="snd">Sound on</button><button id="quit">Menu</button></div></div>
 <div id="wrap">
 <canvas id="c" width="336" height="336"></canvas>
 <canvas id="mini" width="192" height="192" hidden></canvas>
@@ -119,7 +119,7 @@ function loadMaze(){N=opt.size;view=21;grid=[];hp=[];const h=(N-1)/2,c=MAZES[cla
 const limit=()=>opt.size>21?180:90;
 function newRound(){loadMaze();classic++;shells=[];sparks=[];time=0;ring=0;nextRing=limit();cam={x:0,y:0};pause=1.2;
   const seats=role==="host"?Math.max(0,...guests.map(c=>c.slot)):0;
-  inputs=[0,1,2,3].map(i=>inputs[i]||{d:-1,f:false,tap:false});inputs.forEach(n=>n.tap=false);
+  inputs=[0,1,2,3].map(i=>inputs[i]||{d:-1,f:false,tap:false});inputs.forEach(n=>{n.tap=false;n.turn=null});camAng=null;
   tanks=spawns().slice(0,Math.max(opt.foes,seats)+1).map(([x,y],i)=>({i,human:i===0||guests.some(c=>c.slot===i),x,y,tx:x,ty:y,dir:y<N/2?2:0,alive:true,cool:0,think:0,want:-1}));state="play";score()}
 function score(){$("score").innerHTML=tanks.map(t=>`<span style="color:${COLORS[t.i]};opacity:${t.alive?1:.4}">${label(t.i)} ${wins[t.i]}</span>`).join("")}
 
@@ -130,6 +130,17 @@ function move(t,d,dt){
   // allow instant reversal mid-step
   else if(d>=0&&d===(t.dir+2)%4){t.tx+=DX[d];t.ty+=DY[d];t.dir=d}
   const left=speed*dt*(t.slow?.5:1),dx=t.tx-t.x,dy=t.ty-t.y,dist=Math.abs(dx)+Math.abs(dy);
+  if(dist<=left){t.x=t.tx;t.y=t.ty}else{t.x+=Math.sign(dx)*left;t.y+=Math.sign(dy)*left}}
+
+// 3D controls: left and right turn on the spot, up and down drive without changing where you face
+function drive(t,n,dt){t.turnT=(t.turnT||0)-dt;
+  if(t.x===t.tx&&t.y===t.ty){t.slow=grid[t.y][t.x]===3;
+    const turn=n.turn??((n.d===1||n.d===3)&&t.turnT<=0?n.d:null);n.turn=null;
+    if(turn!==null){t.dir=(t.dir+(turn===1?1:3))%4;t.turnT=.35}
+    if(n.d!==0&&n.d!==2)return;const d=n.d===0?t.dir:(t.dir+2)%4,X=t.x+DX[d],Y=t.y+DY[d];
+    if(grid[Y]&&open(grid[Y][X])&&!tankAt(X,Y,t)){t.tx=X;t.ty=Y}else return}
+  else if(n.d===0||n.d===2){const d=n.d===0?t.dir:(t.dir+2)%4,cur=t.tx>t.x?1:t.tx<t.x?3:t.ty>t.y?2:0;if(d===(cur+2)%4){t.tx+=DX[d];t.ty+=DY[d]}}
+  const left=3.6*dt*(t.slow?.5:1),dx=t.tx-t.x,dy=t.ty-t.y,dist=Math.abs(dx)+Math.abs(dy);
   if(dist<=left){t.x=t.tx;t.y=t.ty}else{t.x+=Math.sign(dx)*left;t.y+=Math.sign(dy)*left}}
 
 function shoot(t){if(t.cool>0||shells.some(s=>s.o===t.i))return;t.cool=t.human?.25:(opt.skill?.7:1.4);shells.push({o:t.i,x:t.x,y:t.y,dir:t.dir});t.shotAt=time;sfx("shot",t.i)}
@@ -201,7 +212,7 @@ function update(dt){
   for(const s of sparks){s.x+=s.vx*dt;s.y+=s.vy*dt;s.l-=dt}sparks=sparks.filter(s=>s.l>0);
   if(pause>0){pause-=dt;return}
   time+=dt;if(time>=nextRing&&ring<(N-5)/2)closeRing();
-  for(const t of tanks){if(!t.alive)continue;t.cool-=dt;t.idle=t.x===t.tx&&t.y===t.ty?(t.idle||0)+dt:0;if(t.human){const n=inputs[t.i];move(t,n.d,dt);if(n.f||n.tap){shoot(t);n.tap=false}}else bot(t,dt)}
+  for(const t of tanks){if(!t.alive)continue;t.cool-=dt;t.idle=t.x===t.tx&&t.y===t.ty?(t.idle||0)+dt:0;if(t.human){const n=inputs[t.i];if(n.m)drive(t,n,dt);else move(t,n.d,dt);if(n.f||n.tap){shoot(t);n.tap=false}}else bot(t,dt)}
   stepShells(dt);
   const alive=tanks.filter(t=>t.alive);
   if(alive.length<=1){
@@ -215,8 +226,50 @@ function update(dt){
 
 function follow(){const t=tanks[me]?.alive?tanks[me]:tanks.find(o=>o.alive),half=view/2,clamp=v=>Math.max(0,Math.min(N-view,v));
   cam=t?{x:clamp(t.x+.5-half),y:clamp(t.y+.5-half)}:{x:clamp(cam.x),y:clamp(cam.y)}}
+// ---- first-person wireframe view ----
+let view3d=false,camAng=null,camX=0,camY=0,camSin=0,camCos=1;
+try{view3d=localStorage.getItem("tank3d")==="1"}catch(e){}
+function draw3d(t){const W=cv.width,H=cv.height,F=W/2/Math.tan(40*Math.PI/180),NEAR=.08;
+  const want=t.dir*Math.PI/2;if(camAng===null)camAng=want;camAng+=Math.atan2(Math.sin(want-camAng),Math.cos(want-camAng))*.3;
+  camX=t.x+.5;camY=t.y+.5;camSin=Math.sin(camAng);camCos=Math.cos(camAng);
+  // world (x, height, y) to camera space (right, up, ahead)
+  const cs=(x,h,y)=>{const dx=x-camX,dy=y-camY;return[dx*camCos+dy*camSin,h-.5,dx*camSin-dy*camCos]};
+  const scr=p=>[W/2+p[0]*F/p[2],H/2-p[1]*F/p[2]];
+  const poly=(pts,stroke,fill)=>{const c=pts.map(p=>cs(...p)),o=[];
+    for(let i=0;i<c.length;i++){const a=c[i],b=c[(i+1)%c.length];if(a[2]>=NEAR)o.push(a);
+      if((a[2]>=NEAR)!==(b[2]>=NEAR)){const k=(NEAR-a[2])/(b[2]-a[2]);o.push([a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,NEAR])}}
+    if(o.length<2)return;g.beginPath();o.forEach((p,i)=>g[i?"lineTo":"moveTo"](...scr(p)));g.closePath();if(fill){g.fillStyle=fill;g.fill()}g.strokeStyle=stroke;g.stroke()};
+  g.lineWidth=Math.max(1,W/260);g.lineJoin="round";
+  g.strokeStyle="#1f7a3a";g.beginPath();g.moveTo(0,H/2);g.lineTo(W,H/2);g.stroke();
+  const items=[],R=13,add=(x,y,fn)=>{const p=cs(x,.5,y);if(p[2]>-1)items.push([Math.hypot(p[0],p[2]),fn])};
+  for(let y=Math.max(0,Math.floor(camY)-R);y<Math.min(N,camY+R);y++)for(let x=Math.max(0,Math.floor(camX)-R);x<Math.min(N,camX+R);x++){const v=grid[y][x];
+    if(v===3){poly([[x+.1,0,y+.1],[x+.9,0,y+.1],[x+.9,0,y+.9],[x+.1,0,y+.9]],"#2f8fff");continue}
+    if(v!==1&&v!==2)continue;
+    add(x+.5,y+.5,()=>{const col=v===2?"#4dff88":"#ff9a3d",fill=v===2?"#04140a":"#160b03";
+      for(const [nx,ny,ax,ay,bx,by,seen] of [[0,-1,x,y,x+1,y,camY<y],[1,0,x+1,y,x+1,y+1,camX>x+1],[0,1,x+1,y+1,x,y+1,camY>y+1],[-1,0,x,y+1,x,y,camX<x]]){
+        const next=grid[y+ny]?.[x+nx];if(!seen||next===1||next===2)continue;
+        poly([[ax,0,ay],[bx,0,by],[bx,1,by],[ax,1,ay]],col,fill);
+        const at=(k,h)=>[ax+(bx-ax)*k,h,ay+(by-ay)*k];
+        if(v===1){for(const h of [.33,.66])poly([at(0,h),at(1,h)],col);for(const [k,h] of [[.5,0],[.25,.33],[.75,.33],[.5,.66]])poly([at(k,h),at(k,h+.33)],col);
+          if(hp[y][x]<2)poly([at(.15,.9),at(.45,.6),at(.35,.45),at(.7,.3),at(.85,.08)],"#fff")}}})}
+  for(const o of tanks){if(!o.alive||o===t)continue;add(o.x+.5,o.y+.5,()=>{const a=o.dir*Math.PI/2,s=Math.sin(a),c=Math.cos(a),col=COLORS[o.i];
+      const P=(r,h,f)=>[o.x+.5+r*c+f*s,h,o.y+.5+r*s-f*c];
+      const box=(w,l,lo,hi)=>{const q=[[-w,-l],[w,-l],[w,l],[-w,l]];
+        const faces=q.map(([r,f],i)=>{const [r2,f2]=q[(i+1)%4];return[P(r,lo,f),P(r2,lo,f2),P(r2,hi,f2),P(r,hi,f)]});
+        faces.push(q.map(([r,f])=>P(r,hi,f)));
+        const depth=p=>p.reduce((n,v)=>{const m=cs(...v);return n+Math.hypot(m[0],m[1],m[2])},0);
+        faces.sort((a,b)=>depth(b)-depth(a)).forEach(p=>poly(p,col,"#000"))};
+      box(.32,.4,.04,.26);box(.18,.2,.26,.46);poly([P(0,.37,.2),P(0,.37,.55)],col)})}
+  for(const sh of shells)add(sh.x+.5,sh.y+.5,()=>{const p=cs(sh.x+.5,.38,sh.y+.5);if(p[2]<NEAR)return;const [X,Y]=scr(p),r=Math.min(W/20,F*.07/p[2]);
+    g.strokeStyle="#fff";g.beginPath();g.moveTo(X,Y-r);g.lineTo(X+r,Y);g.lineTo(X,Y+r);g.lineTo(X-r,Y);g.closePath();g.stroke()});
+  for(const k of sparks){const p=cs(k.x,.4,k.y);if(p[2]<.4)continue;add(k.x,k.y,()=>{const [X,Y]=scr(p);g.fillStyle=k.c;g.fillRect(X,Y,W/120,W/120)})}
+  items.sort((a,b)=>b[0]-a[0]).forEach(i=>i[1]());
+  if(t===tanks[me]){g.strokeStyle="#4dff88";g.beginPath();for(const d of [-1,1]){g.moveTo(W/2+d*W*.02,H/2);g.lineTo(W/2+d*W*.07,H/2)}g.moveTo(W/2,H/2+W*.02);g.lineTo(W/2,H/2+W*.06);g.stroke()}}
+const clock=()=>{$("clock").textContent=state==="menu"?"":time<limit()?Math.ceil(limit()-time)+"s":"CLOSING!"};
 function draw(){
   g.setTransform(1,0,0,1,0,0);g.fillStyle="#000";g.fillRect(0,0,cv.width,cv.height);if(!grid)return;
+  const eye=view3d&&state!=="menu"&&(tanks[me]?.alive?tanks[me]:tanks.find(o=>o.alive));
+  if(eye){draw3d(eye);clock();drawMini();return}
   follow();const k=cv.width/(view*T);g.setTransform(k,0,0,k,-Math.round(cam.x*T*k),-Math.round(cam.y*T*k));g.imageSmoothingEnabled=false;
   for(let y=Math.floor(cam.y);y<Math.min(N,cam.y+view+1);y++)for(let x=Math.floor(cam.x);x<Math.min(N,cam.x+view+1);x++){const v=grid[y][x],X=x*T,Y=y*T;
     if(v===2){g.fillStyle="#8a8f9c";g.fillRect(X,Y,T,T);g.fillStyle="#c9ced8";g.fillRect(X+2,Y+2,T-6,T-6)}
@@ -229,15 +282,17 @@ function draw(){
     if(t.i===me&&pause>0){g.strokeStyle="#fff";g.strokeRect(t.x*T-2,t.y*T-2,20,20)}}
   g.fillStyle="#fff";for(const s of shells)g.fillRect(s.x*T+6,s.y*T+6,4,4);
   for(const s of sparks){g.fillStyle=s.c;g.fillRect(s.x*T,s.y*T,2,2)}
-  $("clock").textContent=state==="menu"?"":time<limit()?Math.ceil(limit()-time)+"s":"CLOSING!";drawMini()}
+  clock();drawMini()}
 
 // Shows only what you could hear: shots (bright flash and ring) and engines, fainter with distance.
 const mini=$("mini"),mg=mini.getContext("2d");
-function drawMini(){mini.hidden=state==="menu"||view>=N;if(mini.hidden)return;const k=192/N;
+function drawMini(){mini.hidden=state==="menu"||(!view3d&&view>=N);if(mini.hidden)return;const k=192/N;
   mg.clearRect(0,0,192,192);mg.fillStyle="rgba(255,255,255,.16)";for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(grid[y][x]===2)mg.fillRect(x*k,y*k,k,k);
-  mg.strokeStyle="rgba(255,255,255,.5)";mg.lineWidth=2;mg.strokeRect(cam.x*k,cam.y*k,view*k,view*k);
+  if(view3d){mg.fillStyle="rgba(255,154,61,.35)";for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(grid[y][x]===1)mg.fillRect(x*k,y*k,k,k)}
+  mg.strokeStyle="rgba(255,255,255,.5)";mg.lineWidth=2;if(!view3d)mg.strokeRect(cam.x*k,cam.y*k,view*k,view*k);
   for(const t of tanks){if(!t.alive)continue;const X=(t.x+.5)*k,Y=(t.y+.5)*k,shot=t.shotAt!==undefined?time-t.shotAt:9;
-    if(t.i===me){mg.globalAlpha=1;mg.fillStyle=COLORS[me];mg.fillRect(X-5,Y-5,10,10);continue}
+    if(t.i===me){mg.globalAlpha=1;mg.fillStyle=COLORS[me];
+      if(view3d){mg.save();mg.translate(X,Y);mg.rotate(t.dir*Math.PI/2);mg.beginPath();mg.moveTo(0,-9);mg.lineTo(7,7);mg.lineTo(-7,7);mg.fill();mg.restore()}else mg.fillRect(X-5,Y-5,10,10);continue}
     const moving=!(t.idle>.15),loud=shot<1.2;if(!moving&&!loud)continue;
     mg.globalAlpha=near(t)*(loud?1:.75);mg.fillStyle=mg.strokeStyle=COLORS[t.i];mg.beginPath();mg.arc(X,Y,loud?7:5,0,7);mg.fill();
     if(loud){mg.beginPath();mg.arc(X,Y,8+shot*14,0,7);mg.stroke()}}
@@ -275,6 +330,8 @@ document.querySelectorAll(".row[data-k]").forEach(row=>{const k=row.dataset.k,bs
 $("go").onclick=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}$("menu").hidden=true;held=[];fireHeld=false;send();newRound()};
 $("quit").onclick=()=>{wins=[0,0,0,0];$("go").textContent="Start";if(role==="guest"){location.href=location.pathname;return}
   menu("Pick your match.");if(role==="host")toAll({t:"menu"})};
+const viewLabel=()=>$("view").textContent=view3d?"Top view":"3D";
+$("view").onclick=()=>{view3d=!view3d;camAng=null;try{localStorage.setItem("tank3d",view3d?"1":"0")}catch(e){}viewLabel();send()};viewLabel();
 $("snd").onclick=()=>{sound=!sound;$("snd").textContent=sound?"Sound on":"Sound off"};
 
 
@@ -282,11 +339,11 @@ $("snd").onclick=()=>{sound=!sound;$("snd").textContent=sound?"Sound on":"Sound 
 const PEER_OPTS={},PREFIX="hepworks-tankmaze-";
 let peer=null,guests=[],hostConn=null,lastSent=0,lag=0,lagTimer=0,heard=0;
 const say=t=>$("net").textContent=t;
-const myInput=()=>({d:held.length?held[held.length-1]:-1,f:fireHeld});
-function apply(i,n){const c=inputs[i]||(inputs[i]={d:-1,f:false,tap:false});c.d=n.d;c.f=n.f;if(n.f)c.tap=true}
+const myInput=()=>({d:held.length?held[held.length-1]:-1,f:fireHeld,m:view3d?1:0});
+function apply(i,n){const c=inputs[i]||(inputs[i]={d:-1,f:false,tap:false});if(n.m&&(n.d===1||n.d===3)&&n.d!==c.d)c.turn=n.d;c.d=n.d;c.f=n.f;c.m=n.m;if(n.f)c.tap=true}
 // the host's own controls wait as long as the slowest guest's take to arrive
 function send(){const n=myInput();
-  if(role==="guest"){if(hostConn?.open)hostConn.send({t:"in",d:n.d,f:n.f})}
+  if(role==="guest"){if(hostConn?.open)hostConn.send({t:"in",d:n.d,f:n.f,m:n.m})}
   else if(role==="host"&&lag>0)setTimeout(()=>apply(0,n),lag);else apply(0,n)}
 const toAll=m=>guests.forEach(c=>c.open&&c.send(m));
 function lobby(){const n=guests.length;say(`Room ${peer.id.slice(PREFIX.length)}: ${n} friend${n===1?"":"s"} joined. Computer tanks fill empty spots. Keep this screen open.`)}
