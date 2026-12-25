@@ -45,7 +45,7 @@ canvas{image-rendering:pixelated;background:#000}
 <div id="msg">Break the bricks. Water slows you down.<br>First to 3 rounds.</div>
 <div id="opts">
 <div class="row" data-k="foes">Opponents <button>1</button><button>2</button><button>3</button></div>
-<div class="row" data-k="maze">Maze <button data-v="1">Classic</button><button data-v="2">Lakes</button><button data-v="3">Bunkers</button><button data-v="4">Random</button></div>
+<div class="row" data-k="maze">Maze <button data-v="1">Classic</button><button data-v="2">Lakes</button><button data-v="3">Bunkers</button><button data-v="4">Random</button><button data-v="5">Open hills</button></div>
 <div class="row" data-k="size">Size <button data-v="21">Standard</button><button data-v="41">Big</button></div>
 <div class="row" data-k="skill">Skill <button data-v="0">Easy</button><button data-v="1">Normal</button></div>
 </div>
@@ -64,6 +64,23 @@ canvas{image-rendering:pixelated;background:#000}
 #fire{width:112px;height:112px;border-radius:50%;background:#a82a2a;border-color:#ff7a7a;font-weight:bold;font-size:18px;touch-action:none}
 #fire.on{background:#e04545}
 </style>
+<style>
+#rig{flex:1;width:100%;max-width:560px;display:flex;gap:10px;padding:6px 10px;min-height:190px;align-items:stretch}#rig[hidden],#pad[hidden]{display:none}
+.track{width:62px;position:relative;background:#1b1b22;border:2px solid #555566;border-radius:12px;touch-action:none}
+.track::after,#tu::after{content:"";position:absolute;background:#555566;left:12px;right:12px;top:50%;height:2px}
+.knob{position:absolute;left:4px;right:4px;height:34px;margin-top:-17px;background:#77778a;border-radius:8px;z-index:1;pointer-events:none}
+#mid{flex:1;display:flex;flex-direction:column;justify-content:space-between;align-items:center;gap:6px}
+#tu{align-self:stretch;height:52px;position:relative;background:#1b1b22;border:2px solid #555566;border-radius:12px;touch-action:none}
+#tu::after{left:50%;right:auto;width:2px;top:8px;bottom:8px;height:auto}
+#ku{position:absolute;top:4px;bottom:4px;width:36px;margin-left:-18px;background:#ffd23f;border-radius:8px;z-index:1;pointer-events:none}
+#ffire{width:88px;height:88px;border-radius:50%;background:#a82a2a;border-color:#ff7a7a;font-weight:bold;touch-action:none}#ffire.on{background:#e04545}
+#fside{font-size:10px;padding:3px 8px}
+</style>
+<div id="rig" hidden>
+<div class="track" id="tl" aria-label="Left track"><div class="knob" id="kl"></div></div>
+<div id="mid"><div id="tu" aria-label="Turret"><div id="ku"></div></div><button id="ffire">FIRE</button><button id="fside"></button></div>
+<div class="track" id="tr" aria-label="Right track"><div class="knob" id="kr"></div></div>
+</div>
 <div id="pad">
 <div id="dpad"><i id="d0">▲</i><i id="d1">▶</i><i id="d2">▼</i><i id="d3">◀</i></div>
 <button id="fire">FIRE</button>
@@ -110,17 +127,25 @@ function quarter(style,Q){const big=Q>11?3.5:1,any=()=>2+rnd(Q-3);for(;;){const 
   // only steel is permanent: the corner and the middle must always be reachable
   const seen=new Set(["1,1"]),todo=[[1,1]];while(todo.length){const [x,y]=todo.pop();for(let d=0;d<4;d++){const X=x+DX[d],Y=y+DY[d];if(q[Y]?.[X]&&q[Y][X]!=="#"&&!seen.has(X+","+Y)){seen.add(X+","+Y);todo.push([X,Y])}}}
   if(seen.has((Q-1)+","+(Q-1)))return q.map(row=>row.join(""))}}
+// Open country: scattered trees, clumps of hill and the odd pond. Mirrored like the other maps.
+function country(Q){const big=Q>11?3.5:1,any=()=>2+rnd(Q-3);for(;;){const q=[...Array(Q)].map((_,y)=>[...Array(Q)].map((_,x)=>x&&y?(Math.random()<.11?"b":"."):"#"));
+  const blob=(c,n)=>{let x=any(),y=any();for(;n>0;n--){q[y][x]=c;const d=rnd(4);x=Math.max(1,Math.min(Q-1,x+DX[d]));y=Math.max(1,Math.min(Q-1,y+DY[d]))}};
+  for(let i=0;i<4*big;i++)blob("#",3+rnd(5));for(let i=0;i<2*big;i++)blob("w",2+rnd(4));
+  const seen=new Set(["1,1"]),todo=[[1,1]];while(todo.length){const [x,y]=todo.pop();for(let d=0;d<4;d++){const X=x+DX[d],Y=y+DY[d];if(q[Y]?.[X]&&q[Y][X]!=="#"&&!seen.has(X+","+Y)){seen.add(X+","+Y);todo.push([X,Y])}}}
+  if(seen.has((Q-1)+","+(Q-1)))return q.map(row=>row.join(""))}}
+let terrain=false;
 // A big classic quarter is a whole classic maze, with its far steel edges opened into the middle lanes.
 function bigClassic(m){return [...Array(21)].map((_,y)=>[...Array(21)].map((_,x)=>{if(!x||!y)return"#";if(x===20||y===20)return(x+y)%4<2?"b":".";return m[y>10?20-y:y][x>10?20-x:x]}).join(""))}
-function loadMaze(){N=opt.size;view=21;grid=[];hp=[];const h=(N-1)/2,c=MAZES[classic%3],q=opt.maze===1?(N>21?bigClassic(c):c):quarter(opt.maze,h+1);
+function loadMaze(){terrain=opt.maze===5;N=opt.size;view=21;grid=[];hp=[];const h=(N-1)/2,c=MAZES[classic%3],q=opt.maze===1?(N>21?bigClassic(c):c):terrain?country(h+1):quarter(opt.maze,h+1);
   for(let y=0;y<N;y++){grid.push([]);hp.push([]);for(let x=0;x<N;x++){const ch=q[y>h?N-1-y:y][x>h?N-1-x:x];grid[y][x]=ch==="#"?2:ch==="b"?1:ch==="w"?3:0;hp[y][x]=2}}
+  if(terrain)loadCountry();
   for(const [x,y] of spawns()){for(const [a,b] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]){const X=x+a,Y=y+b;if(X>0&&Y>0&&X<N-1&&Y<N-1)grid[Y][X]=0}}}
 
 const limit=()=>opt.size>21?180:90;
 function newRound(){loadMaze();classic++;shells=[];sparks=[];time=0;ring=0;nextRing=limit();cam={x:0,y:0};pause=1.2;
   const seats=role==="host"?Math.max(0,...guests.map(c=>c.slot)):0;
   inputs=[0,1,2,3].map(i=>inputs[i]||{d:-1,f:false,tap:false});inputs.forEach(n=>{n.tap=false;n.turn=null});camAng=null;
-  tanks=spawns().slice(0,Math.max(opt.foes,seats)+1).map(([x,y],i)=>({i,human:i===0||guests.some(c=>c.slot===i),x,y,tx:x,ty:y,dir:y<N/2?2:0,alive:true,cool:0,think:0,want:-1}));state="play";score()}
+  tanks=spawns().slice(0,Math.max(opt.foes,seats)+1).map(([x,y],i)=>({i,human:i===0||guests.some(c=>c.slot===i),x,y,tx:x,ty:y,dir:y<N/2?2:0,alive:true,cool:0,think:0,want:-1,ha:Math.atan2((N-1)/2-x,-((N-1)/2-y)),ta:0}));resetRig();send();pads();state="play";score()}
 function score(){$("score").innerHTML=tanks.map(t=>`<span style="color:${COLORS[t.i]};opacity:${t.alive?1:.4}">${label(t.i)} ${wins[t.i]}</span>`).join("")}
 
 const tankAt=(x,y,self)=>tanks.some(t=>t!==self&&t.alive&&((Math.round(t.x)===x&&Math.round(t.y)===y)||(t.tx===x&&t.ty===y)));
@@ -212,8 +237,9 @@ function update(dt){
   for(const s of sparks){s.x+=s.vx*dt;s.y+=s.vy*dt;s.l-=dt}sparks=sparks.filter(s=>s.l>0);
   if(pause>0){pause-=dt;return}
   time+=dt;if(time>=nextRing&&ring<(N-5)/2)closeRing();
-  for(const t of tanks){if(!t.alive)continue;t.cool-=dt;t.idle=t.x===t.tx&&t.y===t.ty?(t.idle||0)+dt:0;if(t.human){const n=inputs[t.i];if(n.m)drive(t,n,dt);else move(t,n.d,dt);if(n.f||n.tap){shoot(t);n.tap=false}}else bot(t,dt)}
-  stepShells(dt);
+  for(const t of tanks){if(!t.alive)continue;t.cool-=dt;t.idle=t.x===t.tx&&t.y===t.ty?(t.idle||0)+dt:0;if(terrain){if(t.human){const n=inputs[t.i];driveFree(t,n.l||0,n.r||0,n.u||0,dt);if(n.f||n.tap){shootFree(t);n.tap=false}}else botFree(t,dt)}
+    else if(t.human){const n=inputs[t.i];if(n.m)drive(t,n,dt);else move(t,n.d,dt);if(n.f||n.tap){shoot(t);n.tap=false}}else bot(t,dt)}
+  if(terrain)stepShellsFree(dt);else stepShells(dt);
   const alive=tanks.filter(t=>t.alive);
   if(alive.length<=1){
     state="over";setTimeout(()=>{if(state!=="over")return;
@@ -269,8 +295,9 @@ const clock=()=>{$("clock").textContent=state==="menu"?"":time<limit()?Math.ceil
 function draw(){
   g.setTransform(1,0,0,1,0,0);g.fillStyle="#000";g.fillRect(0,0,cv.width,cv.height);if(!grid)return;
   const eye=view3d&&state!=="menu"&&(tanks[me]?.alive?tanks[me]:tanks.find(o=>o.alive));
-  if(eye){draw3d(eye);clock();drawMini();return}
+  if(eye){if(terrain)drawFree3d(eye);else draw3d(eye);clock();drawMini();return}
   follow();const k=cv.width/(view*T);g.setTransform(k,0,0,k,-Math.round(cam.x*T*k),-Math.round(cam.y*T*k));g.imageSmoothingEnabled=false;
+  if(terrain&&tanks[me]){drawCountryTop();clock();drawMini();return}
   for(let y=Math.floor(cam.y);y<Math.min(N,cam.y+view+1);y++)for(let x=Math.floor(cam.x);x<Math.min(N,cam.x+view+1);x++){const v=grid[y][x],X=x*T,Y=y*T;
     if(v===2){g.fillStyle="#8a8f9c";g.fillRect(X,Y,T,T);g.fillStyle="#c9ced8";g.fillRect(X+2,Y+2,T-6,T-6)}
     if(v===3){g.fillStyle="#14509a";g.fillRect(X,Y,T,T);g.fillStyle="#5fb4ff";const o=(performance.now()/300|0)%2*3;g.fillRect(X+2+o,Y+4,5,2);g.fillRect(X+8-o,Y+11,5,2)}
@@ -286,14 +313,14 @@ function draw(){
 
 // Shows only what you could hear: shots (bright flash and ring) and engines, fainter with distance.
 const mini=$("mini"),mg=mini.getContext("2d");
-function drawMini(){mini.hidden=state==="menu"||(!view3d&&view>=N);if(mini.hidden)return;const k=192/N;
+function drawMini(){mini.hidden=state==="menu"||(!view3d&&!terrain&&view>=N);if(mini.hidden)return;const k=192/N;
   mg.clearRect(0,0,192,192);mg.fillStyle="rgba(255,255,255,.16)";for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(grid[y][x]===2)mg.fillRect(x*k,y*k,k,k);
-  if(view3d){mg.fillStyle="rgba(255,154,61,.35)";for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(grid[y][x]===1)mg.fillRect(x*k,y*k,k,k)}
+  if(view3d){mg.fillStyle=terrain?"rgba(105,217,127,.4)":"rgba(255,154,61,.35)";for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(grid[y][x]===1)mg.fillRect(x*k,y*k,k,k)}
   mg.strokeStyle="rgba(255,255,255,.5)";mg.lineWidth=2;if(!view3d)mg.strokeRect(cam.x*k,cam.y*k,view*k,view*k);
   for(const t of tanks){if(!t.alive)continue;const X=(t.x+.5)*k,Y=(t.y+.5)*k,shot=t.shotAt!==undefined?time-t.shotAt:9;
     if(t.i===me){mg.globalAlpha=1;mg.fillStyle=COLORS[me];
-      if(view3d){mg.save();mg.translate(X,Y);mg.rotate(t.dir*Math.PI/2);mg.beginPath();mg.moveTo(0,-9);mg.lineTo(7,7);mg.lineTo(-7,7);mg.fill();mg.restore()}else mg.fillRect(X-5,Y-5,10,10);continue}
-    const moving=!(t.idle>.15),loud=shot<1.2;if(!moving&&!loud)continue;
+      if(view3d){mg.save();mg.translate(X,Y);mg.rotate(terrain?t.ha:t.dir*Math.PI/2);mg.beginPath();mg.moveTo(0,-9);mg.lineTo(7,7);mg.lineTo(-7,7);mg.fill();mg.restore()}else mg.fillRect(X-5,Y-5,10,10);continue}
+    const moving=!(t.idle>.15),loud=shot<1.2,seen=terrain&&me<tanks.length&&tanks[me].alive&&visible(tanks[me],t);if(!moving&&!loud&&!seen)continue;
     mg.globalAlpha=near(t)*(loud?1:.75);mg.fillStyle=mg.strokeStyle=COLORS[t.i];mg.beginPath();mg.arc(X,Y,loud?7:5,0,7);mg.fill();
     if(loud){mg.beginPath();mg.arc(X,Y,8+shot*14,0,7);mg.stroke()}}
   mg.globalAlpha=1}
@@ -335,15 +362,149 @@ $("view").onclick=()=>{view3d=!view3d;camAng=null;try{localStorage.setItem("tank
 $("snd").onclick=()=>{sound=!sound;$("snd").textContent=sound?"Sound on":"Sound off"};
 
 
+// ---- open country: free driving on real slopes, two tracks and a turret ----
+let hills=[];
+const wrapA=a=>Math.atan2(Math.sin(a),Math.cos(a)),clampN=(v,a,b)=>Math.max(a,Math.min(b,v));
+function makeHills(){const h=(N-1)/2,list=[],count=N>21?11:4;
+  for(let i=0;i<count;i++){const r=1.1+Math.random()*1.5;list.push([3+Math.random()*(h-3),3+Math.random()*(h-3),.7+Math.random()*1.5,r])}
+  // mirrored like the maps, so every corner is equally good
+  hills=list.flatMap(([x,y,a,r])=>[[x,y,a,r],[N-1-x,y,a,r],[x,N-1-y,a,r],[N-1-x,N-1-y,a,r]]).map(v=>v.map(n=>+n.toFixed(2)))}
+function ht(x,y){let m=0;for(const [a,b,h,r] of hills){const d=(x-a)*(x-a)+(y-b)*(y-b);if(d<r*r*9){const v=h*(Math.exp(-d/(2*r*r))-.011);if(v>m)m=v}}return m}
+function loadCountry(){makeHills();for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){const v=grid[y][x];
+    // hills are now ground you can drive on, and water only lies in the flats
+    if(v===2||(v===3&&ht(x,y)>.15))grid[y][x]=0}}
+// trees and crests hide whatever is behind them
+function sees(a,b){const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),z0=ht(a.x,a.y)+.55,z1=ht(b.x,b.y)+.4;
+  for(let s=.35;s<d-.35;s+=.25){const k=s/d,x=a.x+dx*k,y=a.y+dy*k,z=z0+(z1-z0)*k,g0=ht(x,y);if(g0>z)return false;
+    const cx=Math.round(x),cy=Math.round(y);if(grid[cy]?.[cx]===1&&Math.hypot(x-cx,y-cy)<.28&&z<ht(cx,cy)+1.1)return false}
+  return true}
+const SIGHT_TOP=6;
+function visible(v,o){const dx=o.x-v.x,dy=o.y-v.y,d=Math.hypot(dx,dy);
+  if(view3d){if(d>1.5&&Math.abs(wrapA(Math.atan2(dx,-dy)-v.ha-v.ta))>.75)return false}else if(d>SIGHT_TOP)return false;
+  return sees(v,o)}
+// high ground shoots farther
+const reach=t=>8+3*ht(t.x,t.y);
+function fits(t,x,y){if(x<.85||y<.85||x>N-1.85||y>N-1.85)return false;
+  for(let cy=Math.round(y)-1;cy<=Math.round(y)+1;cy++)for(let cx=Math.round(x)-1;cx<=Math.round(x)+1;cx++)if(grid[cy]?.[cx]===1&&Math.hypot(x-cx,y-cy)<.6)return false;
+  return !tanks.some(o=>o!==t&&o.alive&&Math.hypot(x-o.x,y-o.y)<.65&&Math.hypot(x-o.x,y-o.y)<Math.hypot(t.x-o.x,t.y-o.y))}
+const STEEP=1.1;
+function driveFree(t,l,r,u,dt){
+  t.ha=wrapA(t.ha+(l-r)/2*2.2*dt);const tw=wrapA(u-t.ta);t.ta=wrapA(t.ta+clampN(tw,-2.6*dt,2.6*dt));
+  const v=(l+r)/2;let moved=false;
+  if(Math.abs(v)>.05){const fx=Math.sin(t.ha)*Math.sign(v),fy=-Math.cos(t.ha)*Math.sign(v),grade=(ht(t.x+fx*.35,t.y+fy*.35)-ht(t.x,t.y))/.35;
+    if(grade<STEEP){const wet=grid[Math.round(t.y)]?.[Math.round(t.x)]===3,sp=Math.abs(v)*2.8*clampN(1-grade*.6,.4,1.35)*(wet?.5:1)*(!t.human&&!opt.skill?.7:1)*dt,X=t.x+fx*sp,Y=t.y+fy*sp;
+      // slide along whatever is in the way
+      if(fits(t,X,Y)){t.x=X;t.y=Y;moved=true}else if(fits(t,X,t.y)){t.x=X;moved=true}else if(fits(t,t.x,Y)){t.y=Y;moved=true}}}
+  t.tx=t.x;t.ty=t.y;t.idle=moved||Math.abs(l-r)>.1?0:(t.idle||0)+dt}
+function shootFree(t){if(t.cool>0||shells.some(s=>s.o===t.i))return;t.cool=t.human?.5:(opt.skill?1:1.8);
+  const a=t.ha+t.ta,z=ht(t.x,t.y)+.35,range=reach(t);
+  // the gun lifts or drops to meet a tank that is in your sights
+  let best=null;for(const o of tanks){if(o===t||!o.alive)continue;const d=Math.hypot(o.x-t.x,o.y-t.y),off=Math.abs(wrapA(Math.atan2(o.x-t.x,-(o.y-t.y))-a));
+    if(d<=range&&off<Math.max(.07,.45/d)&&sees(t,o)&&(!best||d<best.d))best={o,d}}
+  const slope=best?(ht(best.o.x,best.o.y)+.3-z)/best.d:(ht(t.x+Math.sin(a)*.6,t.y-Math.cos(a)*.6)-ht(t.x,t.y))/.6;
+  shells.push({o:t.i,x:t.x,y:t.y,a,z,vz:slope,left:range,dir:0});t.shotAt=time;sfx("shot",t.i)}
+function stepShellsFree(dt){
+  for(const s of shells){const n=Math.ceil(dt*11/.15),step=11*dt/n;for(let k=0;k<n&&!s.dead;k++){
+    s.x+=Math.sin(s.a)*step;s.y-=Math.cos(s.a)*step;s.z+=s.vz*step;s.left-=step;const X=Math.round(s.x),Y=Math.round(s.y);
+    if(s.left<=0||s.x<.5||s.y<.5||s.x>N-1.5||s.y>N-1.5||s.z<ht(s.x,s.y)){s.dead=true;burst(s.x,s.y,"#c8a45a",5)}
+    else if(grid[Y]?.[X]===1&&Math.hypot(s.x-X,s.y-Y)<.35&&s.z<ht(X,Y)+1.1){s.dead=true;if(--hp[Y][X]<=0)grid[Y][X]=0;burst(X,Y,"#4dff88",8);sfx("brick",s.o)}
+    else for(const t of tanks)if(t.alive&&t.i!==s.o&&Math.hypot(t.x-s.x,t.y-s.y)<.45&&Math.abs(ht(t.x,t.y)+.3-s.z)<.45){s.dead=true;kill(t);break}}}
+  shells=shells.filter(s=>!s.dead)}
+function botFree(t,dt){
+  const foes=tanks.filter(o=>o!==t&&o.alive);if(!foes.length)return;
+  const o=foes.reduce((a,b)=>Math.hypot(a.x-t.x,a.y-t.y)<Math.hypot(b.x-t.x,b.y-t.y)?a:b),d=Math.hypot(o.x-t.x,o.y-t.y),sight=time>3&&sees(t,o),inRange=sight&&d<reach(t);
+  const aimAt=Math.atan2(o.x-t.x,-(o.y-t.y)),u=wrapA(aimAt-t.ha);
+  t.lock=inRange?(t.lock||0)+dt:0;
+  // head for high ground near the enemy
+  t.plan=(t.plan||0)-dt;if(t.plan<=0){t.plan=4;t.goal=null;if(opt.skill)for(let i=0;i<14;i++){const x=clampN(o.x+(Math.random()-.5)*12,1,N-2),y=clampN(o.y+(Math.random()-.5)*12,1,N-2);if(!t.goal||ht(x,y)>ht(...t.goal))t.goal=[x,y]}}
+  const g=!sight&&t.goal&&Math.hypot(t.goal[0]-t.x,t.goal[1]-t.y)>1?t.goal:[o.x,o.y],head=Math.atan2(g[0]-t.x,-(g[1]-t.y));
+  const clear=a=>[.5,1].every(k=>{const x=t.x+Math.sin(a)*k,y=t.y-Math.cos(a)*k;return fits(t,x,y)&&(ht(x,y)-ht(t.x,t.y))/k<STEEP*.8});
+  const way=[0,.6,-.6,1.2,-1.2,2,-2,Math.PI].map(k=>head+k).find(clear)??head+Math.PI,err=wrapA(way-t.ha);
+  let l,r;if(Math.abs(err)>.5){l=Math.sign(err);r=-l}else{l=clampN(1+err*2,-1,1);r=clampN(1-err*2,-1,1)}
+  if(inRange&&d<6){l=r=0}
+  t.check=(t.check||0)+dt;if(t.check>1.5){if(t.from&&Math.hypot(t.x-t.from[0],t.y-t.from[1])<.3&&!(inRange&&d<6))t.back=1;t.from=[t.x,t.y];t.check=0}
+  if(t.back>0){t.back-=dt;l=-1;r=-.3}
+  driveFree(t,l,r,u,dt);
+  if(t.lock>(opt.skill?.5:1.1)&&Math.abs(wrapA(aimAt-t.ha-t.ta))<.06)shootFree(t)}
+
+// ---- drawing open country ----
+function drawCountry3d(t,ang,W,H){const F=W/2/Math.tan(40*Math.PI/180),NEAR=.1,sin=Math.sin(ang),cos=Math.cos(ang),eyeX=t.x+.5,eyeY=t.y+.5,eye=ht(t.x,t.y)+.55;
+  const pitch=clampN((ht(t.x+sin*.7,t.y-cos*.7)-ht(t.x-sin*.7,t.y+cos*.7))/1.4,-.6,.6)*.7;
+  const cs=(x,h,y)=>{const dx=x-eyeX,dy=y-eyeY,z=dx*sin-dy*cos;return[dx*cos+dy*sin,h-eye-pitch*z,z]},scr=p=>[W/2+p[0]*F/p[2],H/2-p[1]*F/p[2]];
+  const poly=(pts,stroke,fill)=>{const c=pts.map(p=>cs(...p)),o=[];
+    for(let i=0;i<c.length;i++){const a=c[i],b=c[(i+1)%c.length];if(a[2]>=NEAR)o.push(a);
+      if((a[2]>=NEAR)!==(b[2]>=NEAR)){const k=(NEAR-a[2])/(b[2]-a[2]);o.push([a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,NEAR])}}
+    if(o.length<2)return;g.beginPath();o.forEach((p,i)=>g[i?"lineTo":"moveTo"](...scr(p)));g.closePath();if(fill){g.fillStyle=fill;g.fill()}g.strokeStyle=stroke;g.stroke()};
+  g.lineWidth=Math.max(1,W/300);g.lineJoin="round";
+  g.strokeStyle="#2c6e8f";g.beginPath();for(let i=0;i<=48;i++){const a=ang+Math.atan((i/48-.5)*W/F),m=Math.max(0,Math.sin(a*5)+Math.sin(a*11+2)*.6+Math.sin(a*23)*.25)*H*.035;g[i?"lineTo":"moveTo"](i/48*W,H/2+pitch*F-m)}g.stroke();
+  const items=[],R=15,add=(x,y,bias,fn)=>{const p=cs(x,eye,y);if(p[2]>-1.5)items.push([Math.hypot(p[0],p[2])-bias,fn])};
+  const lo=v=>Math.max(0,Math.floor(v)-R),hi=v=>Math.min(N,Math.floor(v)+R),vert=(i,j)=>[i,ht(i-.5,j-.5),j];
+  for(let j=lo(eyeY);j<hi(eyeY);j++)for(let i=lo(eyeX);i<hi(eyeX);i++){
+    const a=vert(i,j),b=vert(i+1,j),c=vert(i+1,j+1),d=vert(i,j+1),wet=grid[j][i]===3,m=(a[1]+b[1]+c[1]+d[1])/4;
+    const col=wet?"#2f8fff":m<.08?"#1c4a2a":`rgb(${90+m*60|0},${110+m*30|0},${60+m*10|0})`,fill=wet?"#05182e":`rgb(${4+m*14|0},${12+m*10|0},6)`;
+    for(const tri of [[a,b,c],[a,c,d]])add((tri[0][0]+tri[1][0]+tri[2][0])/3,(tri[0][2]+tri[1][2]+tri[2][2])/3,0,()=>poly(tri,col,fill));
+    if(grid[j][i]===1){const X=i+.5,Y=j+.5,z=ht(i,j);add(X,Y,.7,()=>{const P=(r,h)=>[X+r*cos,z+h,Y+r*sin];
+      poly([P(-.05,0),P(.05,0),P(.05,.3),P(-.05,.3)],"#b07a45","#000");poly([P(-.38,.25),P(.38,.25),P(0,.85)],"#4dff88","#04180b");
+      if(hp[j][i]>1)poly([P(-.28,.6),P(.28,.6),P(0,1.15)],"#4dff88","#04180b")})}}
+  for(const o of tanks){if(!o.alive||o===t)continue;add(o.x+.5,o.y+.5,.7,()=>{const col=COLORS[o.i],z=ht(o.x,o.y);
+    const box=(a,w,l,low,top)=>{const s=Math.sin(a),c=Math.cos(a),P=(r,h,f)=>[o.x+.5+r*c+f*s,z+h,o.y+.5+r*s-f*c],q=[[-w,-l],[w,-l],[w,l],[-w,l]];
+      const faces=q.map(([r,f],i)=>{const [r2,f2]=q[(i+1)%4];return[P(r,low,f),P(r2,low,f2),P(r2,top,f2),P(r,top,f)]});faces.push(q.map(([r,f])=>P(r,top,f)));
+      const depth=p=>p.reduce((n,v)=>n+Math.hypot(...cs(...v)),0);faces.sort((x,y)=>depth(y)-depth(x)).forEach(p=>poly(p,col,"#000"));return P};
+    box(o.ha,.32,.4,.04,.26);const P=box(o.ha+o.ta,.18,.2,.26,.46);poly([P(0,.37,.2),P(0,.37,.6)],col)})}
+  for(const s of shells)add(s.x+.5,s.y+.5,.7,()=>{const p=cs(s.x+.5,s.z,s.y+.5);if(p[2]<NEAR)return;const [X,Y]=scr(p),r=Math.min(W/20,F*.07/p[2]);
+    g.strokeStyle="#fff";g.beginPath();g.moveTo(X,Y-r);g.lineTo(X+r,Y);g.lineTo(X,Y+r);g.lineTo(X-r,Y);g.closePath();g.stroke()});
+  for(const k of sparks)add(k.x,k.y,.7,()=>{const p=cs(k.x,ht(k.x-.5,k.y-.5)+.35,k.y);if(p[2]<.4)return;const [X,Y]=scr(p);g.fillStyle=k.c;g.fillRect(X,Y,W/120,W/120)});
+  // the edge closes in as time runs out
+  if(ring){const e=ring+1,f=N-ring-1;for(let i=e;i<f;i++)for(const [a,b] of [[[i,e],[i+1,e]],[[i,f],[i+1,f]],[[e,i],[e,i+1]],[[f,i],[f,i+1]]])add((a[0]+b[0])/2,(a[1]+b[1])/2,.5,()=>{const za=ht(a[0]-.5,a[1]-.5),zb=ht(b[0]-.5,b[1]-.5);poly([[a[0],za,a[1]],[b[0],zb,b[1]],[b[0],zb+.6,b[1]],[a[0],za+.6,a[1]]],"#ff5555")})}
+  items.sort((a,b)=>b[0]-a[0]).forEach(i=>i[1]())}
+function drawFree3d(t){const W=cv.width,H=cv.height,u=W/390;
+  drawCountry3d(t,t.ha+t.ta,W,H);
+  g.strokeStyle="#4dff88";g.lineWidth=2*u;g.beginPath();for(const d of [-1,1]){g.moveTo(W/2+d*W*.02,H/2);g.lineTo(W/2+d*W*.07,H/2)}g.moveTo(W/2,H/2+W*.02);g.lineTo(W/2,H/2+W*.06);g.stroke();
+  // which way your body points, compared with where you are looking
+  g.save();g.translate(W/2,H-34*u);g.rotate(-t.ta);g.strokeStyle=COLORS[me];g.strokeRect(-11*u,-15*u,22*u,30*u);g.beginPath();g.moveTo(-7*u,-5*u);g.lineTo(0,-12*u);g.lineTo(7*u,-5*u);g.stroke();g.restore();
+  if(Math.abs(t.ta)>.5){const w=W*.38,h=w*.62,x=4*u,y=4*u;g.save();g.translate(x,y);g.beginPath();g.rect(0,0,w,h);g.clip();g.fillStyle="#000";g.fillRect(0,0,w,h);
+    drawCountry3d(t,t.ha,w,h);g.fillStyle="#fff";g.font=`bold ${11*u}px ui-monospace,monospace`;g.fillText("DRIVER",5*u,13*u);g.restore();g.strokeStyle="#888";g.lineWidth=u;g.strokeRect(x,y,w,h)}}
+function drawCountryTop(){
+  for(let y=Math.floor(cam.y);y<Math.min(N,cam.y+view+1);y++)for(let x=Math.floor(cam.x);x<Math.min(N,cam.x+view+1);x++){const v=grid[y][x],X=x*T,Y=y*T,m=ht(x,y);
+    g.fillStyle=v===2?"#4a4438":v===3?"#14509a":`rgb(${29+m*45|0},${58+m*22|0},${31+m*6|0})`;g.fillRect(X,Y,T,T);
+    if(v===1){g.fillStyle="#6b4526";g.fillRect(X+7,Y+9,2,6);g.fillStyle="#2f9e48";g.beginPath();g.arc(X+8,Y+7,hp[y][x]<2?4:7,0,7);g.fill()}}
+  const self=tanks[me];
+  for(const t of tanks){if(!t.alive||(self?.alive&&t!==self&&!visible(self,t)))continue;g.save();g.translate(t.x*T+8,t.y*T+8);g.rotate(t.ha);
+    g.fillStyle="#666";g.fillRect(-7,-6,4,13);g.fillRect(3,-6,4,13);g.fillStyle=COLORS[t.i];g.fillRect(-4,-4,8,10);g.rotate(t.ta);g.fillRect(-1,-10,2,9);g.strokeStyle="#000";g.strokeRect(-3,-2,6,6);g.restore();
+    if(t===self&&pause>0){g.strokeStyle="#fff";g.strokeRect(t.x*T-2,t.y*T-2,20,20)}}
+  g.fillStyle="#fff";for(const s of shells)g.fillRect(s.x*T+6,s.y*T+6,4,4);
+  for(const s of sparks){g.fillStyle=s.c;g.fillRect(s.x*T,s.y*T,2,2)}
+  // you only see a short way around you from above
+  if(self?.alive){g.fillStyle="rgba(0,0,0,.6)";g.beginPath();g.rect(-T,-T,(N+2)*T,(N+2)*T);g.moveTo(self.x*T+8+SIGHT_TOP*T,self.y*T+8);g.arc(self.x*T+8,self.y*T+8,SIGHT_TOP*T,0,Math.PI*2,true);g.fill()}}
+
+// ---- track, turret and fire controls ----
+const rig={l:0,r:0,u:0};let fireSide=2;
+try{fireSide=+(localStorage.getItem("tankFire")??2)}catch(e){}
+function showRig(){for(const k of ["l","r"])$("k"+k).style.top=(50-rig[k]*40)+"%";$("ku").style.left=(50+rig.u/Math.PI*44)+"%"}
+function lever(id,set){const el=$(id);let p=null;
+  const at=e=>{set(e,el.getBoundingClientRect());showRig();send()};
+  el.onpointerdown=e=>{e.preventDefault();p=e.pointerId;el.setPointerCapture(p);at(e)};
+  el.onpointermove=e=>{if(e.pointerId===p)at(e)};el.onpointerup=el.onpointercancel=e=>{if(e.pointerId===p)p=null}}
+// levers stay where you leave them, with a catch at stop, full and straight ahead
+for(const k of ["l","r"])lever("t"+k,(e,b)=>{const v=clampN((b.top+b.height/2-e.clientY)/(b.height*.4),-1,1);rig[k]=Math.abs(v)<.25?0:Math.abs(v)>.75?Math.sign(v):Math.round(v*10)/10});
+lever("tu",(e,b)=>{const v=clampN((e.clientX-b.left-b.width/2)/(b.width*.44),-1,1);rig.u=Math.abs(v)<.09?0:Math.round(v*36)/36*Math.PI});
+function placeFire(){$("ffire").style.alignSelf=["flex-start","center","flex-end"][fireSide];$("fside").textContent="Fire button: "+["left","middle","right"][fireSide]}
+$("fside").onclick=()=>{fireSide=(fireSide+1)%3;try{localStorage.setItem("tankFire",fireSide)}catch(e){}placeFire()};
+const ff=$("ffire");ff.onpointerdown=e=>{e.preventDefault();fireHeld=true;ff.classList.add("on");send()};
+ff.onpointerup=ff.onpointercancel=ff.onpointerleave=()=>{fireHeld=false;ff.classList.remove("on");send()};
+function resetRig(){rig.l=rig.r=rig.u=0;showRig()}
+function pads(){$("rig").hidden=!terrain;$("pad").hidden=terrain}
+placeFire();showRig();
+
 // ---- multiplayer: the host runs the game, guests send controls and draw what the host sends ----
 const PEER_OPTS={},PREFIX="hepworks-tankmaze-";
 let peer=null,guests=[],hostConn=null,lastSent=0,lag=0,lagTimer=0,heard=0;
 const say=t=>$("net").textContent=t;
-const myInput=()=>({d:held.length?held[held.length-1]:-1,f:fireHeld,m:view3d?1:0});
-function apply(i,n){const c=inputs[i]||(inputs[i]={d:-1,f:false,tap:false});if(n.m&&(n.d===1||n.d===3)&&n.d!==c.d)c.turn=n.d;c.d=n.d;c.f=n.f;c.m=n.m;if(n.f)c.tap=true}
+const myInput=()=>({d:held.length?held[held.length-1]:-1,f:fireHeld,m:view3d?1:0,l:rig.l,r:rig.r,u:rig.u});
+function apply(i,n){const c=inputs[i]||(inputs[i]={d:-1,f:false,tap:false});if(n.m&&(n.d===1||n.d===3)&&n.d!==c.d)c.turn=n.d;c.d=n.d;c.f=n.f;c.m=n.m;c.l=clampN(+n.l||0,-1,1);c.r=clampN(+n.r||0,-1,1);c.u=+n.u||0;if(n.f)c.tap=true}
 // the host's own controls wait as long as the slowest guest's take to arrive
 function send(){const n=myInput();
-  if(role==="guest"){if(hostConn?.open)hostConn.send({t:"in",d:n.d,f:n.f,m:n.m})}
+  if(role==="guest"){if(hostConn?.open)hostConn.send({t:"in",...n})}
   else if(role==="host"&&lag>0)setTimeout(()=>apply(0,n),lag);else apply(0,n)}
 const toAll=m=>guests.forEach(c=>c.open&&c.send(m));
 function lobby(){const n=guests.length;say(`Room ${peer.id.slice(PREFIX.length)}: ${n} friend${n===1?"":"s"} joined. Computer tanks fill empty spots. Keep this screen open.`)}
@@ -373,11 +534,11 @@ function broadcast(now){
   if(state==="menu"){events=[];return}
   lastSent=now;
   const map=grid.map(r=>r.join("")).join(""),cracked=hp.map(r=>r.map(v=>v<2?1:0).join("")).join("");
-  const m={t:"s",N,state,time,pause,wins,ev:events,
-    tanks:tanks.map(t=>[t.x,t.y,t.dir,t.alive?1:0,t.idle||0,t.shotAt??null]),shells:shells.map(s=>[s.x,s.y,s.dir])};
+  const m={t:"s",N,terrain,state,time,pause,wins,ev:events,
+    tanks:tanks.map(t=>[t.x,t.y,t.dir,t.alive?1:0,t.idle||0,t.shotAt??null,t.ha,t.ta]),shells:shells.map(s=>[s.x,s.y,s.dir,s.z])};
   events=[];
-  for(const c of guests){if(!c.open)continue;const key=map+cracked;
-    if(c.map!==key){c.send({...m,map,cracked});c.map=key}else c.send(m)}}
+  for(const c of guests){if(!c.open)continue;const key=map+cracked+JSON.stringify(hills);
+    if(c.map!==key){c.send({...m,map,cracked,hills});c.map=key}else c.send(m)}}
 function join(){
   const code=$("code").value.trim().toUpperCase();
   if(!window.Peer)return say("Multiplayer could not load.");
@@ -403,16 +564,16 @@ function receive(m){
   if(m.t==="menu"){menu(`You are <b style="color:${COLORS[me]}">${NAMES[me]}</b>.`);say("Waiting for the host to start...")}
   if(m.t==="end"){wins=m.wins;score();result(m.w,m.match);say("Waiting for the host...")}
   if(m.t==="s"){
-    if(m.map){N=m.N;grid=[];hp=[];for(let y=0;y<N;y++){grid.push([...m.map.slice(y*N,(y+1)*N)].map(Number));hp.push([...m.cracked.slice(y*N,(y+1)*N)].map(c=>c==="1"?1:2))}}
-    if(!$("menu").hidden){if(m.state!=="play")return;$("menu").hidden=true;view=21;sparks=[];tanks=[]}
-    state=m.state;time=m.time;pause=m.pause;wins=m.wins;
-    tanks=m.tanks.map(([x,y,dir,alive,idle,shotAt],i)=>{const o=tanks[i],far=!o||Math.abs(o.x-x)+Math.abs(o.y-y)>2;
-      return{i,x:far?x:o.x,y:far?y:o.y,gx:x,gy:y,dir,alive:!!alive,idle,shotAt:shotAt??undefined}});
-    shells=m.shells.map(([x,y,dir])=>({x,y,dir}));
+    if(m.map){N=m.N;hills=m.hills;grid=[];hp=[];for(let y=0;y<N;y++){grid.push([...m.map.slice(y*N,(y+1)*N)].map(Number));hp.push([...m.cracked.slice(y*N,(y+1)*N)].map(c=>c==="1"?1:2))}}
+    if(!$("menu").hidden){if(m.state!=="play")return;$("menu").hidden=true;view=21;sparks=[];tanks=[];resetRig();send()}
+    state=m.state;terrain=m.terrain;pads();time=m.time;pause=m.pause;wins=m.wins;
+    tanks=m.tanks.map(([x,y,dir,alive,idle,shotAt,ha,ta],i)=>{const o=tanks[i],far=!o||Math.abs(o.x-x)+Math.abs(o.y-y)>2;
+      return{i,x:far?x:o.x,y:far?y:o.y,gx:x,gy:y,ha:far?ha:o.ha,ta:far?ta:o.ta,gha:ha,gta:ta,dir,alive:!!alive,idle,shotAt:shotAt??undefined}});
+    shells=m.shells.map(([x,y,dir,z])=>({x,y,dir,z}));
     for(const e of m.ev){if(e[0]==="b")burst(e[1],e[2],e[3],e[4]);else sfx(e[1],e[2])}
     score()}}
 // smooths the gaps between updates from the host
-function ease(dt){const k=Math.min(1,dt*25);for(const t of tanks){t.x+=(t.gx-t.x)*k;t.y+=(t.gy-t.y)*k}
+function ease(dt){const k=Math.min(1,dt*25);for(const t of tanks){t.x+=(t.gx-t.x)*k;t.y+=(t.gy-t.y)*k;if(t.gha!==null){t.ha+=wrapA(t.gha-t.ha)*k;t.ta+=wrapA(t.gta-t.ta)*k}}
   for(const s of sparks){s.x+=s.vx*dt;s.y+=s.vy*dt;s.l-=dt}sparks=sparks.filter(s=>s.l>0)}
 function sound_on(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}}
 $("host").onclick=()=>{sound_on();host()};
@@ -423,7 +584,7 @@ $("share").onclick=async()=>{const url=location.origin+location.pathname+"?room=
 const invited=new URLSearchParams(location.search).get("room");
 if(invited){$("code").value=invited.toUpperCase().slice(0,4);$("msg").textContent="You're invited. Tap Join.";$("opts").hidden=$("go").hidden=true;$("host").hidden=true}
 
-size();loadMaze();
+size();loadMaze();pads();
 let last=performance.now();
 function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(role==="guest")ease(dt);else update(dt);draw();if(role==="host")broadcast(now);requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
