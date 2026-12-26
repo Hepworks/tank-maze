@@ -33,7 +33,7 @@ canvas{image-rendering:pixelated;background:#000}
 #menu .row button{padding:8px 10px}
 .row button[aria-pressed=true]{border-color:#ffd23f;background:#4a4220}
 #opts{display:flex;flex-direction:column;gap:7px}#opts[hidden],#go[hidden],#lobby[hidden]{display:none}
-#code{font:inherit;color:#eee;background:#000;border:2px solid #555566;border-radius:8px;padding:8px;width:6.5em;text-align:center;text-transform:uppercase;-webkit-user-select:text;user-select:text;font-size:16px}
+#code,#gcode{font:inherit;color:#eee;background:#000;border:2px solid #555566;border-radius:8px;padding:8px;width:6.5em;text-align:center;text-transform:uppercase;-webkit-user-select:text;user-select:text;font-size:16px}
 #pot{font-size:12px}
 #myname{font:inherit;font-size:16px;color:#eee;background:#000;border:2px solid #555566;border-radius:8px;padding:2px 4px;width:4em;text-align:center;text-transform:uppercase;-webkit-user-select:text;user-select:text}
 #go{background:#2f7d32;border-color:#6fd373;font-weight:bold;padding:12px 34px}
@@ -140,6 +140,7 @@ body.wide #prev{width:min(calc(100vh - 20px),45vw)}
 <button id="go">Start</button>
 <div class="row" id="lobby"><button id="host">Host a game</button><input id="code" maxlength="4" placeholder="CODE" autocapitalize="characters" autocomplete="off"><button id="join">Join</button></div>
 <div id="net" aria-live="polite"></div>
+<div class="row" id="gaterow" hidden><input id="gcode" maxlength="4" placeholder="ROOM" aria-label="Other host's room code" autocapitalize="characters" autocomplete="off"><button id="link">Link gate</button></div>
 <button id="share" hidden>Share invite link</button>
 </div>
 </div>
@@ -276,11 +277,11 @@ function cashIn(pot){if(!pot)return"";const won=stake?pot.pay[me]||0:0,was=stake
   return`<br>Pot ${pot.n*ENTRY} from ${pot.n}: ${shown}${was?`<br>You ${won>was?"won":"got back"} ${won}. You have ${points}.`:""}`}
 function newRound(){const seats0=role==="host"?Math.max(0,...guests.map(c=>c.slot)):0;
   let count=Math.max(opt.foes,seats0)+1;if(opt.mode===3&&!opt.sides)count=Math.max(count,2*Math.min(3,1+(role==="host"?guests.length:0)));
-  mapSeed=opt.seed??3*(1+(Math.random()*3e8|0))+classic++%3;loadMaze(count);shells=[];sparks=[];time=0;ring=0;rules={mode:opt.mode,len:opt.len,ramp:opt.ramp};nextRing=rules.mode?Infinity:limit();cam={x:0,y:0};pause=1.2;
+  mapSeed=opt.seed??3*(1+(Math.random()*3e8|0))+classic++%3;loadMaze(count);shells=[];sparks=[];time=0;ring=0;rules={mode:opt.mode,len:opt.len,ramp:opt.ramp};if(gate.conn)placeGate();nextRing=rules.mode?Infinity:limit();cam={x:0,y:0};pause=1.2;
   flags=[];caps=[0,0];
   inputs=[0,1,2,3,4,5].map(i=>inputs[i]||{d:-1,f:false,tap:false});inputs.forEach(n=>{n.tap=false;n.turn=null});camAng=null;
   tanks=spawns().slice(0,count).map(([x,y],i)=>({i,human:i===0||guests.some(c=>c.slot===i),x,y,tx:x,ty:y,dir:y<N/2?2:0,alive:true,cool:0,think:0,want:-1,ha:Math.atan2(N/2-x,-(N/2-y)),ta:0,k:0,lives:rules.mode===1?3:0,down:0,safe:0,team:0,n:0}));if(ctf())setTeams();
-  const inIt=tanks.filter(t=>t.human&&(t.i===0?entering:guests.some(c=>c.slot===t.i&&c.pay))).map(t=>t.i);paid=inIt.length?inIt.concat(tanks.filter(t=>!t.human).map(t=>t.i)):[];
+  const inIt=tanks.filter(t=>t.human&&(t.i===0?entering:guests.some(c=>c.slot===t.i&&c.pay))).map(t=>t.i);paid=inIt.length&&!gate.conn?inIt.concat(tanks.filter(t=>!t.human).map(t=>t.i)):[];
   if(role==="host")toAll({t:"start",paid});collect(paid);resetRig();send();pads();state="play";score()}
 function crowd(){const t=tanks[me]||tanks[0],val=o=>rules.mode?o.k:wins[o.i],best=tanks.reduce((a,b)=>val(b)>val(a)?b:a),left=tanks.filter(o=>o.alive).length;
   return`<span style="color:${COLORS[t.i]};opacity:${t.alive?1:.4}">${label(t.i)} ${val(t)}${rules.mode===1?" \u2665"+t.lives:""}</span><span>${left} of ${tanks.length} left</span>`+(val(best)>0&&best.i!==t.i?`<span style="color:${COLORS[best.i]}">Top: ${NAMES[best.i]} ${val(best)}</span>`:"")}
@@ -442,6 +443,7 @@ function update(dt){
   for(const t of tanks){if(!t.alive){if(t.down>0&&(t.down-=dt)<=0)respawn(t);continue}t.safe-=dt;t.cool-=dt*(t.human?1:pace());t.idle=t.x===t.tx&&t.y===t.ty?(t.idle||0)+dt:0;if(terrain){if(t.human){const n=inputs[t.i];driveFree(t,n.l||0,n.r||0,n.u||0,dt);if(n.f||n.tap){shootFree(t);n.tap=false}}else botFree(t,dt*pace())}
     else if(t.human){const n=inputs[t.i];if(n.m)drive(t,n,dt);else move(t,n.d,dt);if(n.f||n.tap){shoot(t);n.tap=false}}else bot(t,dt*pace())}
   if(terrain)stepShellsFree(dt);else stepShells(dt);
+  stepGate();
   if(ctf()){stepFlags(dt);score()}
   const left=tanks.filter(t=>t.alive||t.down>0),up=rules.mode&&(time>=rules.len||(ctf()&&Math.max(...caps)>=3));
   if(up||(rules.mode<2&&left.length<=1)){
@@ -452,7 +454,7 @@ function update(dt){
       if(!rules.mode&&w>=0)wins[w]++;score();
       const match=!rules.mode&&w>=0&&wins[w]>=3,kills=tanks.map(t=>t.k);
       const pot=settle(w);state="menu";result(w,match,kills,pot);$("go").textContent=match||rules.mode?"Play again":"Next round";
-      if(role==="host")toAll({t:"end",names,w,match,wins,kills,caps,mode:rules.mode,pot});
+      if(role==="host")toAll({t:"end",names,w,match,wins,kills,caps,mode:rules.mode,pot});comeHome(null);
       if(match)wins=Array(20).fill(0)},900)}}
 // the camera stays on you once the whole map no longer fits (and always in open country)
 function follow(){const t=watch();
@@ -483,6 +485,8 @@ function draw3d(t){const W=cv.width,H=cv.height,F=W/2/Math.tan((wide()?52:40)*Ma
         const at=(k,h)=>[ax+(bx-ax)*k,h,ay+(by-ay)*k];
         if(v===1){for(const h of [.33,.66])poly([at(0,h),at(1,h)],col);for(const [k,h] of [[.5,0],[.25,.33],[.75,.33],[.5,.66]])poly([at(k,h),at(k,h+.33)],col);
           if(hp[md(y)][md(x)]<2)poly([at(.15,.9),at(.45,.6),at(.35,.45),at(.7,.3),at(.85,.08)],"#fff")}}})}
+  if(gateState()){const [x,y]=gateXY(),X=nx(x,t.x)+.5,Y=nx(y,t.y)+.5,c=gateState()===2?"#ff5cf4":"#666";
+    add(X,Y,()=>{poly([[X-.45,0,Y],[X-.45,1.2,Y]],c);poly([[X+.45,0,Y],[X+.45,1.2,Y]],c);poly([[X-.45,1.2,Y],[X+.45,1.2,Y]],c)})}
   for(const o of tanks){if(!o.alive||o===t)continue;const ox=nx(o.x,t.x),oy=nx(o.y,t.y);add(ox+.5,oy+.5,()=>{const a=o.dir*Math.PI/2,s=Math.sin(a),c=Math.cos(a),col=paint(o);
       const P=(r,h,f)=>[ox+.5+r*c+f*s,h,oy+.5+r*s-f*c];
       const box=(w,l,lo,hi)=>{const q=[[-w,-l],[w,-l],[w,l],[-w,l]];
@@ -525,7 +529,7 @@ function draw(){
   g.restore();clock();drawMini()}
 
 const known=()=>ctf()&&tanks[me]?flags.map((f,k)=>({f,k})).filter(({f,k})=>k===tanks[me].team||f.seen):[];
-function flagsTop(mid){for(const {f,k} of known()){const X=nx(f.x,mid.x)*T,Y=nx(f.y,mid.y)*T,away=f.x!==f.home[0]||f.y!==f.home[1];
+function flagsTop(mid){gateTop(mid);for(const {f,k} of known()){const X=nx(f.x,mid.x)*T,Y=nx(f.y,mid.y)*T,away=f.x!==f.home[0]||f.y!==f.home[1];
   if(away){g.strokeStyle=TEAM[k][0];g.lineWidth=2;g.strokeRect(nx(f.home[0],mid.x)*T,nx(f.home[1],mid.y)*T,T,T)}
   const up=f.carrier>=0?-9:0;g.fillStyle="#fff";g.fillRect(X+4,Y-4+up,2,18);g.fillStyle=TEAM[k][0];g.beginPath();g.moveTo(X+6,Y-4+up);g.lineTo(X+17,Y+1+up);g.lineTo(X+6,Y+6+up);g.fill()}}
 // Shows only what you could hear: shots (bright flash and ring) and engines, fainter with distance.
@@ -543,6 +547,7 @@ function drawMini(){mini.hidden=state==="menu"||(!view3d&&!terrain&&view>=N);if(
     mg.globalAlpha=near(t)*(loud?1:.75);mg.fillStyle=mg.strokeStyle=tint(t);mg.beginPath();mg.arc(X,Y,loud?7:5,0,7);mg.fill();
     if(loud){mg.beginPath();mg.arc(X,Y,8+shot*14,0,7);mg.stroke()}}
   mg.globalAlpha=1;
+  if(gateState()){const [x,y]=gateXY(),X=md(x-ox+.5)*k,Y=md(y-oy+.5)*k;mg.strokeStyle=gateState()===2?"#ff5cf4":"#888";mg.lineWidth=3;mg.strokeRect(X-6,Y-6,12,12)}
   for(const {f,k:team} of known()){const X=md(f.x-ox+.5)*k,Y=md(f.y-oy+.5)*k;mg.fillStyle="#fff";mg.fillRect(X-7,Y-7,14,14);mg.fillStyle=TEAM[team][0];mg.fillRect(X-5,Y-5,10,10)}}
 // upright the view is a square above the controls; sideways it is the whole screen
 const wide=()=>cv.width>cv.height;
@@ -624,7 +629,7 @@ $("myname").oninput=rename;$("myname").onchange=()=>{rename();$("myname").value=
 $("myname").onkeydown=e=>{e.stopPropagation();if(e.key==="Enter")$("myname").blur()};
 $("enter").onclick=()=>{entering=!entering;bank();if(role==="guest"&&hostConn?.open)hostConn.send({t:"enter",v:entering})};bank();
 $("go").onclick=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}$("menu").hidden=true;held=[];fireHeld=false;send();newRound()};
-$("quit").onclick=()=>{wins=Array(20).fill(0);$("go").textContent="Start";if(role==="guest"){location.href=location.pathname;return}
+$("quit").onclick=()=>{wins=Array(20).fill(0);$("go").textContent="Start";if(HOME)return goBack(null);if(role==="guest"){location.href=location.pathname;return}
   menu("Pick your match.");if(role==="host")toAll({t:"menu"})};
 const viewLabel=()=>$("view").textContent=view3d?"Top view":"3D";
 $("view").onclick=()=>{view3d=!view3d;camAng=null;try{localStorage.setItem("tank3d",view3d?"1":"0")}catch(e){}viewLabel();send()};viewLabel();
@@ -723,6 +728,8 @@ function drawCountry3d(t,ang,W,H){const F=W/2/Math.tan((wide()?52:40)*Math.PI/18
     if(grid[md(j)][md(i)]===1){const X=i+.5,Y=j+.5,z=ht(i,j);add(X,Y,.7,()=>{const P=(r,h)=>[X+r*cos,z+h,Y+r*sin];
       poly([P(-.05,0),P(.05,0),P(.05,.3),P(-.05,.3)],"#b07a45","#000");poly([P(-.38,.25),P(.38,.25),P(0,.85)],"#4dff88","#04180b");
       if(hp[md(j)][md(i)]>1)poly([P(-.28,.6),P(.28,.6),P(0,1.15)],"#4dff88","#04180b")})}}
+  if(gateState()){const [x,y]=gateXY(),X=nx(x,t.x)+.5,Y=nx(y,t.y)+.5,z=ht(x,y),c=gateState()===2?"#ff5cf4":"#666";
+    add(X,Y,.7,()=>{poly([[X-.45,z,Y],[X-.45,z+1.2,Y]],c);poly([[X+.45,z,Y],[X+.45,z+1.2,Y]],c);poly([[X-.45,z+1.2,Y],[X+.45,z+1.2,Y]],c)})}
   for(const o of tanks){if(!o.alive||o===t)continue;const ox=nx(o.x,t.x),oy=nx(o.y,t.y);add(ox+.5,oy+.5,.7,()=>{const col=paint(o),z=ht(o.x,o.y);
     const box=(a,w,l,low,top)=>{const s=Math.sin(a),c=Math.cos(a),P=(r,h,f)=>[ox+.5+r*c+f*s,z+h,oy+.5+r*s-f*c],q=[[-w,-l],[w,-l],[w,l],[-w,l]];
       const faces=q.map(([r,f],i)=>{const [r2,f2]=q[(i+1)%4];return[P(r,low,f),P(r2,low,f2),P(r2,top,f2),P(r,top,f)]});faces.push(q.map(([r,f])=>P(r,top,f)));
@@ -793,8 +800,8 @@ function send(){const n=myInput();
   if(role==="guest"){if(hostConn?.open)hostConn.send({t:"in",...n})}
   else if(role==="host"&&lag>0)setTimeout(()=>apply(0,n),lag);else apply(0,n)}
 const toAll=m=>guests.forEach(c=>c.open&&c.send(m));
-function lobby(){const n=guests.length;say(`Room ${peer.id.slice(PREFIX.length)}: ${n} friend${n===1?"":"s"} joined. Computer tanks fill empty spots. Keep this screen open.`)}
-function hosting(){$("lobby").hidden=true;$("share").hidden=false;try{navigator.wakeLock?.request("screen").catch(()=>{})}catch(e){}}
+function lobby(){const n=guests.length;say(`Room ${peer.id.slice(PREFIX.length)}: ${n} friend${n===1?"":"s"} joined. Computer tanks fill empty spots. Keep this screen open.`+(gate.conn?` Gate linked to ${gate.code}: it opens when both maps are playing Most kills.`:""))}
+function hosting(){$("lobby").hidden=true;$("share").hidden=false;$("gaterow").hidden=false;try{navigator.wakeLock?.request("screen").catch(()=>{})}catch(e){}}
 function host(tries=0){
   if(!window.Peer)return say("Multiplayer could not load.");
   $("host").disabled=true;say("Opening a room...");
@@ -803,13 +810,15 @@ function host(tries=0){
   peer.on("open",()=>{role="host";wins=Array(20).fill(0);state="menu";hosting();lobby();$("go").textContent="Start";
     lagTimer=setInterval(()=>{toAll({t:"ping",at:performance.now()});lag=Math.min(150,Math.max(0,...guests.map(c=>c.lag||0)))},1000)});
   peer.on("connection",c=>{
+    if(c.metadata?.gate){c.on("open",()=>{if(gate.conn)return c.close();setGate(c,String(c.metadata.gate).replace(/[^A-Z]/g,"").slice(0,4))});return}
     c.on("open",()=>{const slot=[1,2,3,4,5].find(i=>!guests.some(g=>g.slot===i));
       if(!slot){c.send({t:"full"});setTimeout(()=>c.close(),500);return}
-      c.slot=slot;c.map="";guests.push(c);c.send({t:"hi",slot});lobby()});
+      c.slot=slot;c.epoch=0;guests.push(c);c.send({t:"hi",slot});lobby()});
     c.on("data",m=>{if(!c.slot)return;
       if(m.t==="in")apply(c.slot,m);
       if(m.t==="enter")c.pay=!!m.v;
       if(m.t==="name")c.name=clean(m.v);
+      if(m.t==="arrive"&&gate.conn&&state==="play"&&!c.arrived){c.arrived=true;arrive(c.slot,Math.max(0,m.k|0))}
       if(m.t==="pong")c.lag=(performance.now()-m.at)/2});
     const gone=()=>{if(!guests.includes(c))return;guests=guests.filter(g=>g!==c);inputs[c.slot]={d:-1,f:false,tap:false};
       const t=tanks[c.slot];if(t)t.human=false;lobby()};
@@ -818,50 +827,61 @@ function host(tries=0){
   peer.on("error",e=>{if(e.type==="unavailable-id"&&tries<5){peer.destroy();host(tries+1)}
     else if(role!=="host"){$("host").disabled=false;say("Could not open a room ("+e.type+").")}})}
 const r3=v=>Math.round(v*1000)/1000;
+// what guests already have, so only changed squares are sent
+let shadow=new Uint8Array(0),epoch=0,hillsRef=null,hillsN=0,hk="",hillsVer=0;
+function changes(){let full=shadow.length!==N*N;if(full)shadow=new Uint8Array(N*N);const c=[];
+  for(let y=0,i=0;y<N;y++)for(let x=0;x<N;x++,i++){const v=grid[y][x]*2+(hp[y][x]<2?1:0);if(shadow[i]!==v){shadow[i]=v;c.push(i,v)}}
+  if(full||c.length>N*N/4){epoch++;return null}return c}
 function broadcast(now){
   if(now-lastSent<33||!guests.length)return;
   if(state==="menu"){events=[];return}
   lastSent=now;
-  const map=grid.map(r=>r.join("")).join(""),cracked=hp.map(r=>r.map(v=>v<2?1:0).join("")).join("");
-  const m={t:"s",names,terrain,state,time,pause,wins,rules,flags,caps,ev:events,
+  const diff=changes();let map="",cracked="";
+  if(hills!==hillsRef||N!==hillsN){hillsRef=hills;hillsN=N;hk=JSON.stringify({t:"hills",N,hills});hillsVer++}
+  const m={t:"s",gate:gateState(),names,terrain,state,time,pause,wins,rules,flags,caps,ev:events,
     tanks:tanks.map(t=>[r3(t.x),r3(t.y),t.dir,t.alive?1:0,r3(t.idle||0),t.shotAt??null,r3(t.ha),r3(t.ta),t.k,t.lives,r3(t.down),r3(t.safe),t.team,t.n]),shells:shells.map(s=>[r3(s.x),r3(s.y),s.dir,s.z])};
   events=[];
-  const hk=JSON.stringify({t:"hills",N,hills}),mk=JSON.stringify({t:"map",N,map,cracked});
-  for(const c of guests){if(!c.open)continue;
-    if(c.hills!==hk){pieces(c,hk);c.hills=hk}
-    if(c.map!==mk){pieces(c,mk);c.map=mk}
+  let mk="";
+  for(const c of guests){if(!c.open){c.epoch=0;continue}
+    if(c.hills!==hillsVer){pieces(c,hk);c.hills=hillsVer}
+    if(c.epoch!==epoch){if(!mk){map=grid.map(r=>r.join("")).join("");cracked=hp.map(r=>r.map(v=>v<2?1:0).join("")).join("");mk=JSON.stringify({t:"map",N,map,cracked})}pieces(c,mk);c.epoch=epoch}
+    else if(diff&&diff.length)c.send({t:"cells",c:diff});
     c.send(m)}}
 function pieces(c,text){const size=8000,n=Math.ceil(text.length/size);for(let i=0;i<n;i++)c.send({t:"piece",i,n,data:text.slice(i*size,(i+1)*size)})}
 let parts=[];
-function join(){
-  const code=$("code").value.trim().toUpperCase();
+function join(carry){
+  const code=carry?carry.code:$("code").value.trim().toUpperCase();
   if(!window.Peer)return say("Multiplayer could not load.");
   if(code.length!==4)return say("Enter the 4-letter room code.");
   $("join").disabled=true;say("Joining "+code+"...");
-  if(peer)peer.destroy();
-  peer=new Peer(PEER_OPTS);
-  const fail=t=>{say(t);$("join").disabled=false};
-  const slow=setTimeout(()=>{if(role!=="guest")fail("Could not connect. Check the code, or try the same Wi-Fi.")},12000);
-  peer.on("error",e=>{clearTimeout(slow);fail(e.type==="peer-unavailable"?"No room with that code.":"Could not connect ("+e.type+").")});
-  peer.on("open",()=>{hostConn=peer.connect(PREFIX+code,{reliable:true,serialization:"json"});
-    hostConn.on("data",receive);
-    const lost=()=>{if(role!=="guest")return;clearInterval(watch);refund();role="solo";me=0;tanks=[];$("opts").hidden=$("go").hidden=$("lobby").hidden=false;$("join").disabled=false;loadMaze();menu("The host left.");say("");hostConn.close()};
-    hostConn.on("close",lost);
+  hostConn=null;if(peer)peer.destroy();
+  const me2=peer=new Peer(PEER_OPTS);
+  const alone=t=>{if(HOME)return goBack(null);refund();role="solo";me=0;tanks=[];gateSeen=0;$("opts").hidden=$("go").hidden=$("lobby").hidden=false;$("join").disabled=false;loadMaze();menu(t);say("")};
+  const fail=t=>{if(HOME||carry)return alone(t);say(t);$("join").disabled=false};
+  const slow=setTimeout(()=>{if(peer===me2&&(!hostConn||!hostConn.open))fail("Could not connect. Check the code, or try the same Wi-Fi.")},12000);
+  peer.on("error",e=>{if(peer!==me2)return;clearTimeout(slow);fail(e.type==="peer-unavailable"?"No room with that code.":"Could not connect ("+e.type+").")});
+  peer.on("open",()=>{const c=hostConn=me2.connect(PREFIX+code,{reliable:true,serialization:"json"});kills=carry?carry.k:null;
+    c.on("data",m=>{if(c===hostConn)receive(m)});
+    const lost=()=>{if(c!==hostConn||role!=="guest")return;clearInterval(watch);hostConn=null;c.close();alone("The host left.")};
+    c.on("close",lost);
     // a locked or closed host often goes quiet without saying goodbye
-    heard=performance.now();const watch=setInterval(()=>{if(role==="guest"&&performance.now()-heard>6000)lost()},1000)})}
+    heard=performance.now();const watch=setInterval(()=>{if(c!==hostConn)clearInterval(watch);else if(role==="guest"&&performance.now()-heard>6000)lost()},1000)})}
 function receive(m){
   heard=performance.now();
   if(m.t==="ping")hostConn.send({t:"pong",at:m.at});
-  if(m.t==="full"){say("That room is full.");$("join").disabled=false}
-  if(m.t==="hi"){hostConn.send({t:"enter",v:entering});hostConn.send({t:"name",v:myName});role="guest";me=m.slot;tanks=[];state="menu";$("opts").hidden=$("go").hidden=$("lobby").hidden=true;
+  if(m.t==="full"){if(HOME)return goBack(null);say("That room is full.");$("join").disabled=false}
+  if(m.t==="go"){if(HOME&&m.code===HOME)return goBack(m.k);return join({code:m.code,k:m.k})}
+  if(m.t==="hi"){hostConn.send({t:"enter",v:entering});hostConn.send({t:"name",v:myName});if(kills!==null)hostConn.send({t:"arrive",k:kills});role="guest";me=m.slot;tanks=[];state="menu";$("opts").hidden=$("go").hidden=$("lobby").hidden=true;
     menu(`You are <b style="color:${COLORS[me]}">${NAMES[me]}</b>.`);say("Waiting for the host to start...")}
   if(m.t==="start")collect(m.paid);
-  if(m.t==="menu"){refund();menu(`You are <b style="color:${COLORS[me]}">${NAMES[me]}</b>.`);say("Waiting for the host to start...")}
-  if(m.t==="end"){names=m.names.map(clean);wins=m.wins;rules.mode=m.mode;caps=m.caps;score();result(m.w,m.match,m.kills,m.pot);say("Waiting for the host...")}
+  if(m.t==="menu"){if(HOME)return goBack(null);refund();menu(`You are <b style="color:${COLORS[me]}">${NAMES[me]}</b>.`);say("Waiting for the host to start...")}
+  if(m.t==="end"){if(HOME)return goBack(null);names=m.names.map(clean);wins=m.wins;rules.mode=m.mode;caps=m.caps;score();result(m.w,m.match,m.kills,m.pot);say("Waiting for the host...")}
   if(m.t==="piece"){if(!m.i)parts=[];parts.push(m.data);if(parts.length===m.n)receive(JSON.parse(parts.join("")));return}
   if(m.t==="hills"){N=m.N;hills=m.hills;bake()}
   if(m.t==="map"){N=m.N;grid=[];for(let y=0;y<N;y++)grid.push([...m.map.slice(y*N,(y+1)*N)].map(Number));hp=[];for(let y=0;y<N;y++)hp.push([...m.cracked.slice(y*N,(y+1)*N)].map(c=>c==="1"?1:2))}
+  if(m.t==="cells")for(let i=0;i<m.c.length;i+=2){const k=m.c[i],v=m.c[i+1],x=k%N,y=(k-x)/N;grid[y][x]=v>>1;hp[y][x]=v&1?1:2;backStamp=""}
   if(m.t==="s"){
+    gateSeen=m.gate||0;
     names=m.names.map(clean);
     if(!$("menu").hidden){if(m.state!=="play")return;$("menu").hidden=true;view=Math.min(21,N);sparks=[];tanks=[];resetRig();send()}
     state=m.state;terrain=m.terrain;pads();time=m.time;pause=m.pause;wins=m.wins;rules=m.rules;flags=m.flags;caps=m.caps;const gone=tanks[me]&&!tanks[me].alive;
@@ -871,6 +891,49 @@ function receive(m){
     shells=m.shells.map(([x,y,dir,z])=>({x,y,dir,z}));
     for(const e of m.ev){if(e[0]==="b")burst(e[1],e[2],e[3],e[4]);else sfx(e[1],e[2])}
     score()}}
+// ---- a gate joins two hosts' maps: each phone runs its own, and tanks cross over ----
+const params=new URLSearchParams(location.search),HOME=window.parent!==window?params.get("gate"):null;
+const gate={conn:null,code:"",open:false,frame:null,heard:0,sound:true};
+let gateSeen=0;
+const gateXY=()=>[md((N>>1)+3),md(3)];
+const gateReady=()=>state==="play"&&rules.mode===2&&!paid.length;
+const gateState=()=>role==="guest"?gateSeen:!gate.conn?0:gateReady()&&gate.open?2:1;
+function placeGate(){const [x,y]=gateXY();for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)grid[md(y+b)][md(x+a)]=0}
+function setGate(c,code){gate.conn=c;gate.code=code;gate.open=false;gate.heard=performance.now();
+  opt.mode=2;marks.forEach(f=>f());if(state==="play")placeGate();lobby();
+  c.on("data",m=>{if(gate.conn!==c||m.t!=="gs")return;gate.heard=performance.now();gate.open=!!m.open});
+  const drop=()=>{if(gate.conn!==c)return;clearInterval(beat);gate.conn=null;gate.open=false;c.close();comeHome(null);lobby()};
+  const beat=setInterval(()=>{if(performance.now()-gate.heard>5000)return drop();if(c.open)c.send({t:"gs",open:gateReady()&&guests.length<5})},500);
+  c.on("close",drop);c.on("error",drop)}
+function linkGate(){const code=$("gcode").value.trim().toUpperCase(),mine=peer.id.slice(PREFIX.length);
+  if(gate.conn)return say("A gate is already linked.");
+  if(code.length!==4||code===mine)return say("Enter the other host's 4-letter room code.");
+  say("Linking to "+code+"...");const c=peer.connect(PREFIX+code,{reliable:true,serialization:"json",metadata:{gate:mine}});
+  const slow=setTimeout(()=>{if(gate.conn!==c){c.close();say("Could not link the gate. Check the code.")}},10000);
+  c.on("open",()=>{clearTimeout(slow);setGate(c,code)})}
+$("link").onclick=linkGate;$("gcode").onkeydown=e=>e.stopPropagation();
+const blank=i=>({i,human:false,x:0,y:0,tx:0,ty:0,dir:0,alive:false,cool:0,think:0,want:-1,ha:0,ta:0,k:0,lives:0,down:0,safe:0,team:0,n:0});
+// put a tank that came through the gate beside it on this map
+function arrive(slot,k){const [gx,gy]=gateXY(),spot=[[0,1],[1,0],[-1,0],[0,-1],[1,1],[-1,1]].map(([a,b])=>[md(gx+a),md(gy+b),a,b]).find(([x,y])=>!tankAt(x,y))||[gx,md(gy+1),0,1];
+  const [x,y,a,b]=spot;while(tanks.length<slot)tanks.push(blank(tanks.length));
+  tanks[slot]={...blank(slot),human:true,x,y,tx:x,ty:y,dir:b>0?2:b<0?0:a>0?1:3,ha:Math.atan2(a,-b),alive:true,safe:2,k};
+  inputs[slot]={d:-1,f:false,tap:false};if(slot===me){camAng=null;resetRig();send()}score()}
+function depart(t){t.alive=false;t.down=0;t.human=false;sfx("cap",t.i);score();
+  if(t.i===0)return goAway(t.k);
+  const c=guests.find(g=>g.slot===t.i);if(!c)return;c.send({t:"go",code:gate.code,k:t.k});
+  guests=guests.filter(g=>g!==c);inputs[t.i]={d:-1,f:false,tap:false};setTimeout(()=>c.close(),800);lobby()}
+function stepGate(){if(gateState()!==2)return;const p=gateXY();
+  for(const t of tanks){if(!t.alive||!t.human)continue;const d=gapTo(t.x,t.y,p);if(d>1.5)t.armed=true;else if(d<.6&&t.armed){t.armed=false;depart(t)}}}
+// the host can't stop running their own map, so they visit the other one in a window on top of it
+function goAway(k){held=[];fireHeld=false;resetRig();apply(0,myInput());gate.sound=sound;sound=false;
+  const f=document.createElement("iframe");f.src=location.pathname+"?room="+gate.code+"&gate="+peer.id.slice(PREFIX.length)+"&k="+k;
+  f.style.cssText="position:fixed;left:0;top:0;width:100%;height:100%;border:0;z-index:20;background:#000";f.allow="autoplay";gate.frame=f;document.body.appendChild(f);f.focus()}
+function comeHome(k){if(!gate.frame)return;gate.frame.remove();gate.frame=null;sound=gate.sound;if(k!==null&&state==="play")arrive(0,k)}
+addEventListener("message",e=>{if(gate.frame&&e.origin===location.origin&&e.source===gate.frame.contentWindow&&e.data?.tm==="home")comeHome(e.data.k)});
+const goBack=k=>parent.postMessage({tm:"home",k},location.origin);
+let kills=0;
+function gateTop(mid){if(!gateState())return;const [x,y]=gateXY(),X=nx(x,mid.x)*T,Y=nx(y,mid.y)*T,c=gateState()===2?"#ff5cf4":"#666";
+  g.strokeStyle=c;g.lineWidth=2;for(const r of [1,5])g.strokeRect(X+r,Y+r,T-2*r,T-2*r)}
 // smooths the gaps between updates from the host
 function ease(dt){const k=Math.min(1,dt*25);for(const t of tanks){t.x+=wd(t.gx-t.x)*k;t.y+=wd(t.gy-t.y)*k;if(t.gha!==null){t.ha+=wrapA(t.gha-t.ha)*k;t.ta+=wrapA(t.gta-t.ta)*k}}
   for(const s of sparks){s.x+=s.vx*dt;s.y+=s.vy*dt;s.l-=dt}sparks=sparks.filter(s=>s.l>0)}
@@ -882,10 +945,11 @@ $("share").onclick=async()=>{const url=location.origin+location.pathname+"?room=
   try{if(navigator.share)await navigator.share({title:"Tank Maze",url});else{await navigator.clipboard.writeText(url);say("Link copied.")}}catch(e){if(e.name!=="AbortError")say(url)}};
 const invited=new URLSearchParams(location.search).get("room");
 if(invited){$("code").value=invited.toUpperCase().slice(0,4);$("msg").textContent="You're invited. Tap Join.";$("opts").hidden=$("go").hidden=true;$("host").hidden=true}
+if(HOME){$("msg").textContent="Crossing...";$("lobby").hidden=true;setTimeout(()=>join({code:invited.toUpperCase().slice(0,4),k:Math.max(0,params.get("k")|0)}))}
 
 size();loadMaze();pads();
 let last=performance.now();
-function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(role==="guest")ease(dt);else update(dt);draw();if(role==="host")broadcast(now);requestAnimationFrame(loop)}
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(role==="guest")ease(dt);else update(dt);if(!gate.frame)draw();if(role==="host")broadcast(now);requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 </script>
 </body>
