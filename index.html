@@ -35,6 +35,7 @@ canvas{image-rendering:pixelated;background:#000}
 #opts{display:flex;flex-direction:column;gap:7px}#opts[hidden],#go[hidden],#lobby[hidden]{display:none}
 #code{font:inherit;color:#eee;background:#000;border:2px solid #555566;border-radius:8px;padding:8px;width:6.5em;text-align:center;text-transform:uppercase;-webkit-user-select:text;user-select:text;font-size:16px}
 #pot{font-size:12px}
+#myname{font:inherit;font-size:16px;color:#eee;background:#000;border:2px solid #555566;border-radius:8px;padding:2px 4px;width:4em;text-align:center;text-transform:uppercase;-webkit-user-select:text;user-select:text}
 #go{background:#2f7d32;border-color:#6fd373;font-weight:bold;padding:12px 34px}
 /* the menu has to fit a phone screen without scrolling */
 #menu{gap:6px!important;justify-content:safe center!important;padding:52px 8px 8px!important}
@@ -135,7 +136,7 @@ body.wide #prev{width:min(calc(100vh - 20px),45vw)}
 <div class="row" data-k="skill">Skill <button data-v="0">Easy</button><button data-v="1">Normal</button></div>
 <div class="row" data-k="ramp">Computers <button data-v="0">Steady</button><button data-v="1">Speed up</button></div>
 </div>
-<div class="row" id="pot"><button id="enter" aria-pressed="false">Enter for 25 pts</button><span id="bal"></span></div>
+<div class="row" id="pot"><input id="myname" maxlength="3" placeholder="ABC" aria-label="Your name, up to 3 letters" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"><button id="enter" aria-pressed="false">Enter for 25 pts</button><span id="bal"></span></div>
 <button id="go">Start</button>
 <div class="row" id="lobby"><button id="host">Host a game</button><input id="code" maxlength="4" placeholder="CODE" autocapitalize="characters" autocomplete="off"><button id="join">Join</button></div>
 <div id="net" aria-live="polite"></div>
@@ -188,7 +189,10 @@ body.wide #prev{width:min(calc(100vh - 20px),45vw)}
 "use strict";
 let N=21,view=21,cam={x:0,y:0};const T=16,DX=[0,1,0,-1],DY=[-1,0,1,0];
 const COLORS=["#ffd23f","#4fc3f7","#ff6b6b","#81e06a","#c58cff","#ff9f43","#ff8fd0","#3fe0c5","#c8f250","#8c9eff","#d7a86e","#e8e8e8","#ff5cf4","#2fbf71","#ffb3a7","#b0c4de","#f4e285","#9d7bff","#66ffe8","#ff7043"],NAMES=["Yellow","Blue","Red","Green","Purple","Orange","Pink","Teal","Lime","Indigo","Tan","White","Magenta","Jade","Coral","Steel","Sand","Violet","Mint","Rust"];
-const label=i=>i===me?"You":NAMES[i];
+// players may pick up to 3 letters; computer tanks and unnamed players keep their colour name
+let names=[],myName="";
+const clean=v=>String(v||"").replace(/[^\p{L}]/gu,"").toUpperCase().slice(0,3),called=i=>names[i]||NAMES[i];
+const label=i=>i===me?"You":called(i);
 // capture the flag: team 0 is blue, team 1 is red
 let flags=[],caps=[0,0],floorCells=[];
 const TEAMS=["Blue","Red"],TEAM=[["#4fc3f7","#2f7bff","#b3ecff"],["#ff6b6b","#ff9a62","#e02f55"]],ctf=()=>rules.mode===3;
@@ -427,9 +431,9 @@ function menu(text){state="menu";$("msg").innerHTML=text;$("menu").hidden=false}
 function result(w,match,kills,pot){const money=cashIn(pot);
   if(ctf())return menu(`<b style="color:${w<0?"#fff":TEAM[w][0]}">${w<0?"It's a draw!":tanks[me]?.team===w?"YOUR TEAM WINS!":TEAMS[w]+" team wins."}</b><br><span style="color:${TEAM[0][0]}">Blue ${caps[0]}</span> &nbsp; <span style="color:${TEAM[1][0]}">Red ${caps[1]}</span>`+money);
   if(rules.mode){const list=kills.map((k,i)=>[k,i]).sort((a,b)=>b[0]-a[0]).slice(0,8).map(([k,i])=>`<span style="color:${COLORS[i]}">${label(i)} ${k}</span>`).join(" &nbsp; ");
-    return menu(`<b style="color:${w<0?"#fff":COLORS[w]}">${w<0?"It's a draw!":w===me?"YOU WIN!":NAMES[w]+" wins."}</b><br>Kills: ${list}`+money)}
-  const who=w<0?"Draw!":w===me?"You win the round!":NAMES[w]+" wins the round.";
-  menu(match?`<b style="color:${COLORS[w]}">${w===me?"YOU WIN THE MATCH!":NAMES[w]+" wins the match."}</b>`+money:who+money)}
+    return menu(`<b style="color:${w<0?"#fff":COLORS[w]}">${w<0?"It's a draw!":w===me?"YOU WIN!":called(w)+" wins."}</b><br>Kills: ${list}`+money)}
+  const who=w<0?"Draw!":w===me?"You win the round!":called(w)+" wins the round.";
+  menu(match?`<b style="color:${COLORS[w]}">${w===me?"YOU WIN THE MATCH!":called(w)+" wins the match."}</b>`+money:who+money)}
 function update(dt){
   if(state!=="play")return;
   for(const s of sparks){s.x+=s.vx*dt;s.y+=s.vy*dt;s.l-=dt}sparks=sparks.filter(s=>s.l>0);
@@ -448,7 +452,7 @@ function update(dt){
       if(!rules.mode&&w>=0)wins[w]++;score();
       const match=!rules.mode&&w>=0&&wins[w]>=3,kills=tanks.map(t=>t.k);
       const pot=settle(w);state="menu";result(w,match,kills,pot);$("go").textContent=match||rules.mode?"Play again":"Next round";
-      if(role==="host")toAll({t:"end",w,match,wins,kills,caps,mode:rules.mode,pot});
+      if(role==="host")toAll({t:"end",names,w,match,wins,kills,caps,mode:rules.mode,pot});
       if(match)wins=Array(20).fill(0)},900)}}
 // the camera stays on you once the whole map no longer fits (and always in open country)
 function follow(){const t=watch();
@@ -486,7 +490,7 @@ function draw3d(t){const W=cv.width,H=cv.height,F=W/2/Math.tan((wide()?52:40)*Ma
         faces.push(q.map(([r,f])=>P(r,hi,f)));
         const depth=p=>p.reduce((n,v)=>{const m=cs(...v);return n+Math.hypot(m[0],m[1],m[2])},0);
         faces.sort((a,b)=>depth(b)-depth(a)).forEach(p=>poly(p,col,"#000"))};
-      box(.32,.4,.04,.26);box(.18,.2,.26,.46);poly([P(0,.37,.2),P(0,.37,.55)],col)})}
+      box(.32,.4,.04,.26);box(.18,.2,.26,.46);poly([P(0,.37,.2),P(0,.37,.55)],col);const q=cs(ox+.5,.6,oy+.5);if(q[2]>NEAR*4){const [X,Y]=scr(q);tag(o.i,X,Y,Math.max(10,Math.min(W,H)/30))}})}
   for(const {f,k} of known()){if(f.carrier===me)continue;const X=nx(f.x,t.x)+.5,Y=nx(f.y,t.y)+.5,c=TEAM[k][0],h=f.carrier>=0?.6:0;
     add(X,Y,()=>{poly([[X,h,Y],[X,h+1.3,Y]],c);poly([[X,h+1.3,Y],[X+camCos*.5,h+1.12,Y+camSin*.5],[X,h+.92,Y]],c,c)})}
   for(const sh of shells)add(nx(sh.x,t.x)+.5,nx(sh.y,t.y)+.5,()=>{const p=cs(nx(sh.x,t.x)+.5,.38,nx(sh.y,t.y)+.5);if(p[2]<NEAR)return;const [X,Y]=scr(p),r=Math.min(W/20,F*.07/p[2]);
@@ -495,7 +499,10 @@ function draw3d(t){const W=cv.width,H=cv.height,F=W/2/Math.tan((wide()?52:40)*Ma
   items.sort((a,b)=>b[0]-a[0]).forEach(i=>i[1]());
   if(t===tanks[me]){g.strokeStyle="#4dff88";g.beginPath();for(const d of [-1,1]){g.moveTo(W/2+d*Math.min(W,H)*.02,H/2);g.lineTo(W/2+d*Math.min(W,H)*.07,H/2)}g.moveTo(W/2,H/2+Math.min(W,H)*.02);g.lineTo(W/2,H/2+Math.min(W,H)*.06);g.stroke()}}
 const clock=()=>{const t=tanks[me],c=state==="menu"?"":t&&!t.alive&&t.down>0?"Back in "+Math.ceil(t.down):rules.mode?mmss(Math.max(0,Math.ceil(rules.len-time))):time<limit()?Math.ceil(limit()-time)+"s":"CLOSING!";if($("clock").textContent!==c)$("clock").textContent=c};
+const roster=()=>[0,1,2,3,4,5].map(i=>i===0?myName:tanks[i]?.human&&guests.find(c=>c.slot===i)?.name||"");
+function tag(i,x,y,size){const n=names[i];if(!n)return;g.save();g.font=`bold ${size}px ui-monospace,Menlo,monospace`;g.textAlign="center";g.lineJoin="round";g.lineWidth=size/3.5;g.strokeStyle="#000";g.strokeText(n,x,y);g.fillStyle="#fff";g.fillText(n,x,y);g.restore()}
 function draw(){
+  if(role!=="guest")names=roster();
   g.setTransform(1,0,0,1,0,0);g.fillStyle="#000";g.fillRect(0,0,cv.width,cv.height);if(!grid)return;
   const eye=view3d&&state!=="menu"&&watch();
   if(eye){if(terrain)drawFree3d(eye);else draw3d(eye);clock();drawMini();return}
@@ -511,6 +518,7 @@ function draw(){
   for(const t of tanks){if(!t.alive)continue;const px=nx(t.x,mid.x)*T,py=nx(t.y,mid.y)*T;g.save();g.translate(px+8,py+8);g.rotate(t.dir*Math.PI/2);
     g.fillStyle="#666";g.fillRect(-7,-6,4,13);g.fillRect(3,-6,4,13);g.fillStyle=paint(t);g.fillRect(-4,-4,8,10);g.fillRect(-1,-8,2,6);
     g.fillStyle="#000";for(let k=0;k<(t.i<6?t.i:0);k++)g.fillRect(-3+k*2.5,3,1.5,2);g.restore();
+    tag(t.i,px+8,py-1,9);
     if(t.i===me&&pause>0){g.strokeStyle="#fff";g.strokeRect(px-2,py-2,20,20)}}
   flagsTop(mid);g.fillStyle="#fff";for(const s of shells)g.fillRect(nx(s.x,mid.x)*T+6,nx(s.y,mid.y)*T+6,4,4);
   for(const s of sparks){g.fillStyle=s.c;g.fillRect(nx(s.x,mid.x)*T,nx(s.y,mid.y)*T,2,2)}
@@ -610,6 +618,10 @@ lockLabel();
 document.querySelectorAll(".row[data-k]").forEach(row=>{const k=row.dataset.k,bs=[...row.querySelectorAll("button")];
   const mark=()=>{bs.forEach(b=>b.setAttribute("aria-pressed",+(b.dataset.v??b.textContent)===opt[k]));if(k==="mode"){$("len").style.display=opt.mode?"":"none";$("sides").style.display=opt.mode===3?"":"none"}};
   bs.forEach(b=>b.onclick=()=>{const v=+(b.dataset.v??b.textContent);if(v!==opt[k]){opt[k]=v;fresh();if(k==="maze"||k==="size")unlock()}mark()});marks.push(mark);mark()});
+try{myName=clean(localStorage.getItem("tankName"))}catch(e){}$("myname").value=myName;
+function rename(){myName=clean($("myname").value);try{localStorage.setItem("tankName",myName)}catch(e){}if(role==="guest"&&hostConn?.open)hostConn.send({t:"name",v:myName})}
+$("myname").oninput=rename;$("myname").onchange=()=>{rename();$("myname").value=myName};
+$("myname").onkeydown=e=>{e.stopPropagation();if(e.key==="Enter")$("myname").blur()};
 $("enter").onclick=()=>{entering=!entering;bank();if(role==="guest"&&hostConn?.open)hostConn.send({t:"enter",v:entering})};bank();
 $("go").onclick=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}$("menu").hidden=true;held=[];fireHeld=false;send();newRound()};
 $("quit").onclick=()=>{wins=Array(20).fill(0);$("go").textContent="Start";if(role==="guest"){location.href=location.pathname;return}
@@ -715,7 +727,7 @@ function drawCountry3d(t,ang,W,H){const F=W/2/Math.tan((wide()?52:40)*Math.PI/18
     const box=(a,w,l,low,top)=>{const s=Math.sin(a),c=Math.cos(a),P=(r,h,f)=>[ox+.5+r*c+f*s,z+h,oy+.5+r*s-f*c],q=[[-w,-l],[w,-l],[w,l],[-w,l]];
       const faces=q.map(([r,f],i)=>{const [r2,f2]=q[(i+1)%4];return[P(r,low,f),P(r2,low,f2),P(r2,top,f2),P(r,top,f)]});faces.push(q.map(([r,f])=>P(r,top,f)));
       const depth=p=>p.reduce((n,v)=>n+Math.hypot(...cs(...v)),0);faces.sort((x,y)=>depth(y)-depth(x)).forEach(p=>poly(p,col,"#000"));return P};
-    box(o.ha,.32,.4,.04,.26);const P=box(o.ha+o.ta,.18,.2,.26,.46);poly([P(0,.37,.2),P(0,.37,.6)],col)})}
+    box(o.ha,.32,.4,.04,.26);const P=box(o.ha+o.ta,.18,.2,.26,.46);poly([P(0,.37,.2),P(0,.37,.6)],col);const q=cs(ox+.5,z+.66,oy+.5);if(q[2]>NEAR*4){const [X,Y]=scr(q);tag(o.i,X,Y,Math.max(10,Math.min(W,H)/30))}})}
   for(const {f,k} of known()){if(f.carrier===me)continue;const X=nx(f.x,t.x)+.5,Y=nx(f.y,t.y)+.5,c=TEAM[k][0];if(Math.hypot(X-eyeX,Y-eyeY)>R)continue;
     add(X,Y,.8,()=>{const z=ht(f.x,f.y)+(f.carrier>=0?.6:0);poly([[X,z,Y],[X,z+1.5,Y]],c);poly([[X,z+1.5,Y],[X+cos*.6,z+1.28,Y+sin*.6],[X,z+1.05,Y]],c,c)})}
   for(const s of shells)add(nx(s.x,t.x)+.5,nx(s.y,t.y)+.5,.7,()=>{const p=cs(nx(s.x,t.x)+.5,s.z,nx(s.y,t.y)+.5);if(p[2]<NEAR)return;const [X,Y]=scr(p),r=Math.min(W/20,F*.07/p[2]);
@@ -740,6 +752,7 @@ function drawCountryTop(){const mid={x:cam.x+vw/2-.5,y:cam.y+vh/2-.5};
   const self=tanks[me];
   for(const t of tanks){if(!t.alive||(self&&(self.alive||self.down>0)&&foe(self,t)&&!visible(self,t)))continue;const px=nx(t.x,mid.x)*T,py=nx(t.y,mid.y)*T;g.save();g.translate(px+8,py+8);g.rotate(t.ha);
     g.fillStyle="#666";g.fillRect(-7,-6,4,13);g.fillRect(3,-6,4,13);g.fillStyle=paint(t);g.fillRect(-4,-4,8,10);g.rotate(t.ta);g.fillRect(-1,-10,2,9);g.strokeStyle="#000";g.strokeRect(-3,-2,6,6);g.restore();
+    tag(t.i,px+8,py-3,9);
     if(t===self&&pause>0){g.strokeStyle="#fff";g.strokeRect(px-2,py-2,20,20)}}
   g.fillStyle="#fff";for(const s of shells)g.fillRect(nx(s.x,mid.x)*T+6,nx(s.y,mid.y)*T+6,4,4);
   for(const s of sparks){g.fillStyle=s.c;g.fillRect(nx(s.x,mid.x)*T,nx(s.y,mid.y)*T,2,2)}
@@ -796,6 +809,7 @@ function host(tries=0){
     c.on("data",m=>{if(!c.slot)return;
       if(m.t==="in")apply(c.slot,m);
       if(m.t==="enter")c.pay=!!m.v;
+      if(m.t==="name")c.name=clean(m.v);
       if(m.t==="pong")c.lag=(performance.now()-m.at)/2});
     const gone=()=>{if(!guests.includes(c))return;guests=guests.filter(g=>g!==c);inputs[c.slot]={d:-1,f:false,tap:false};
       const t=tanks[c.slot];if(t)t.human=false;lobby()};
@@ -809,7 +823,7 @@ function broadcast(now){
   if(state==="menu"){events=[];return}
   lastSent=now;
   const map=grid.map(r=>r.join("")).join(""),cracked=hp.map(r=>r.map(v=>v<2?1:0).join("")).join("");
-  const m={t:"s",terrain,state,time,pause,wins,rules,flags,caps,ev:events,
+  const m={t:"s",names,terrain,state,time,pause,wins,rules,flags,caps,ev:events,
     tanks:tanks.map(t=>[r3(t.x),r3(t.y),t.dir,t.alive?1:0,r3(t.idle||0),t.shotAt??null,r3(t.ha),r3(t.ta),t.k,t.lives,r3(t.down),r3(t.safe),t.team,t.n]),shells:shells.map(s=>[r3(s.x),r3(s.y),s.dir,s.z])};
   events=[];
   const hk=JSON.stringify({t:"hills",N,hills}),mk=JSON.stringify({t:"map",N,map,cracked});
@@ -839,15 +853,16 @@ function receive(m){
   heard=performance.now();
   if(m.t==="ping")hostConn.send({t:"pong",at:m.at});
   if(m.t==="full"){say("That room is full.");$("join").disabled=false}
-  if(m.t==="hi"){hostConn.send({t:"enter",v:entering});role="guest";me=m.slot;tanks=[];state="menu";$("opts").hidden=$("go").hidden=$("lobby").hidden=true;
+  if(m.t==="hi"){hostConn.send({t:"enter",v:entering});hostConn.send({t:"name",v:myName});role="guest";me=m.slot;tanks=[];state="menu";$("opts").hidden=$("go").hidden=$("lobby").hidden=true;
     menu(`You are <b style="color:${COLORS[me]}">${NAMES[me]}</b>.`);say("Waiting for the host to start...")}
   if(m.t==="start")collect(m.paid);
   if(m.t==="menu"){refund();menu(`You are <b style="color:${COLORS[me]}">${NAMES[me]}</b>.`);say("Waiting for the host to start...")}
-  if(m.t==="end"){wins=m.wins;rules.mode=m.mode;caps=m.caps;score();result(m.w,m.match,m.kills,m.pot);say("Waiting for the host...")}
+  if(m.t==="end"){names=m.names.map(clean);wins=m.wins;rules.mode=m.mode;caps=m.caps;score();result(m.w,m.match,m.kills,m.pot);say("Waiting for the host...")}
   if(m.t==="piece"){if(!m.i)parts=[];parts.push(m.data);if(parts.length===m.n)receive(JSON.parse(parts.join("")));return}
   if(m.t==="hills"){N=m.N;hills=m.hills;bake()}
   if(m.t==="map"){N=m.N;grid=[];for(let y=0;y<N;y++)grid.push([...m.map.slice(y*N,(y+1)*N)].map(Number));hp=[];for(let y=0;y<N;y++)hp.push([...m.cracked.slice(y*N,(y+1)*N)].map(c=>c==="1"?1:2))}
   if(m.t==="s"){
+    names=m.names.map(clean);
     if(!$("menu").hidden){if(m.state!=="play")return;$("menu").hidden=true;view=Math.min(21,N);sparks=[];tanks=[];resetRig();send()}
     state=m.state;terrain=m.terrain;pads();time=m.time;pause=m.pause;wins=m.wins;rules=m.rules;flags=m.flags;caps=m.caps;const gone=tanks[me]&&!tanks[me].alive;
     tanks=m.tanks.map(([x,y,dir,alive,idle,shotAt,ha,ta,k,lives,down,safe,team,n],i)=>{const o=tanks[i],far=!o||Math.abs(wd(o.x-x))+Math.abs(wd(o.y-y))>2;
