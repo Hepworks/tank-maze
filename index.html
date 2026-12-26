@@ -59,20 +59,21 @@ body.wide{padding:0;display:block}
 .wide #hud button{pointer-events:auto;background:rgba(42,42,52,.7)}
 .wide #mini{top:40px;right:calc(env(safe-area-inset-right) + 8px);width:80px;height:80px}
 .wide #rig,.wide #pad{position:fixed;left:env(safe-area-inset-left);right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);width:auto;max-width:none;flex:none;pointer-events:none}
-.wide #rig{top:env(safe-area-inset-top);height:auto;min-height:0;padding:6px 8px}
-/* the tracks run top to bottom, so everything else at the top moves in between them */
-body.wide:has(#rig:not([hidden])) #hud{padding-left:80px;padding-right:80px}
+.wide #rig{height:52%;min-height:0;padding:0 8px 8px}
 body.wide #hud .row{flex-wrap:nowrap}
-body.wide:has(#rig:not([hidden])) #mini{right:calc(env(safe-area-inset-right) + 80px)}
 .wide #pad{min-height:0;padding:0 18px 14px;align-items:flex-end}
-.wide .track,.wide #tu,.wide #ffire,.wide #fside,.wide #dpad,.wide #fire{pointer-events:auto}
+.wide .track,.wide #tu,.wide #ffire,.wide #fside,.wide #tsize,.wide #dpad,.wide #fire{pointer-events:auto}
 .wide .track{background:rgba(27,27,34,.42);border-color:rgba(130,130,150,.7)}
 .wide .knob{background:rgba(150,150,175,.85)}
 .wide #mid{justify-content:flex-end}
 .wide #tu{align-self:center;width:min(300px,100%);height:44px;background:rgba(27,27,34,.42);border-color:rgba(130,130,150,.7)}
 .wide #ffire{order:-1;width:80px;height:80px;background:rgba(168,42,42,.72)}
 .wide #ffire.on{background:#e04545}
-.wide #fside{order:1;background:rgba(42,42,52,.6)}
+.wide #sets{order:1}.wide #fside,.wide #tsize{background:rgba(42,42,52,.6)}
+/* tall tracks run top to bottom, so everything else at the top moves in between them */
+body.wide.tall #rig{top:env(safe-area-inset-top);height:auto;padding:6px 8px}
+body.wide.tall:has(#rig:not([hidden])) #hud{padding-left:80px;padding-right:80px}
+body.wide.tall:has(#rig:not([hidden])) #mini{right:calc(env(safe-area-inset-right) + 80px)}
 .wide #dpad i{background:rgba(42,42,52,.55)}
 .wide #dpad i.on{background:rgba(119,119,138,.85)}
 .wide #fire{background:rgba(168,42,42,.65)}
@@ -158,11 +159,12 @@ body.wide #prev{width:min(calc(100vh - 20px),45vw)}
 #tu::after{left:50%;right:auto;width:2px;top:8px;bottom:8px;height:auto}
 #ku{position:absolute;top:4px;bottom:4px;width:36px;margin-left:-18px;background:#ffd23f;border-radius:8px;z-index:1;pointer-events:none}
 #ffire{width:88px;height:88px;border-radius:50%;background:#a82a2a;border-color:#ff7a7a;font-weight:bold;touch-action:none}#ffire.on{background:#e04545}
-#fside{font-size:10px;padding:3px 8px}
+#fside,#tsize{font-size:10px;padding:3px 8px}
+#sets{display:flex;gap:6px;justify-content:center}#tsize{display:none}.wide #tsize{display:block}
 </style>
 <div id="rig" hidden>
 <div class="track" id="tl" aria-label="Left track"><div class="knob" id="kl"></div></div>
-<div id="mid"><div id="tu" aria-label="Turret"><div id="ku"></div></div><button id="ffire">FIRE</button><button id="fside"></button></div>
+<div id="mid"><div id="tu" aria-label="Turret"><div id="ku"></div></div><button id="ffire">FIRE</button><div id="sets"><button id="fside"></button><button id="tsize"></button></div></div>
 <div class="track" id="tr" aria-label="Right track"><div class="knob" id="kr"></div></div>
 </div>
 <div id="pad">
@@ -733,6 +735,10 @@ for(const k of ["l","r"])lever("t"+k,(e,b)=>{const v=clampN((b.top+b.height/2-e.
 lever("tu",(e,b)=>{const v=clampN((e.clientX-b.left-b.width/2)/(b.width*.44),-1,1);rig.u=Math.abs(v)<.09?0:Math.round(v*36)/36*Math.PI});
 function placeFire(){$("ffire").style.alignSelf=["flex-start","center","flex-end"][fireSide];$("fside").textContent="Fire button: "+["left","middle","right"][fireSide]}
 $("fside").onclick=()=>{fireSide=(fireSide+1)%3;try{localStorage.setItem("tankFire",fireSide)}catch(e){}placeFire()};
+let tall=false;try{tall=localStorage.getItem("tankTracks")==="tall"}catch(e){}
+function setTracks(){document.body.classList.toggle("tall",tall);$("tsize").textContent="Tracks: "+(tall?"tall":"short")}
+$("tsize").onclick=()=>{tall=!tall;try{localStorage.setItem("tankTracks",tall?"tall":"short")}catch(e){}held=[];size();setTracks()};
+setTracks();
 const ff=$("ffire");ff.onpointerdown=e=>{e.preventDefault();fireHeld=true;ff.classList.add("on");send()};
 ff.onpointerup=ff.onpointercancel=ff.onpointerleave=()=>{fireHeld=false;ff.classList.remove("on");send()};
 function resetRig(){rig.l=rig.r=rig.u=0;showRig()}
