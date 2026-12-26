@@ -60,7 +60,11 @@ body.wide{padding:0;display:block}
 .wide #hud button{pointer-events:auto;background:rgba(42,42,52,.7)}
 .wide #mini{top:40px;right:calc(env(safe-area-inset-right) + 8px);width:80px;height:80px}
 .wide #rig,.wide #pad{position:fixed;left:env(safe-area-inset-left);right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);width:auto;max-width:none;flex:none;pointer-events:none}
-.wide #rig{height:64%;min-height:0;padding:0 8px 8px}
+.wide #rig{top:env(safe-area-inset-top);height:auto;min-height:0;padding:6px 8px}
+/* the tracks run top to bottom, so everything else at the top moves in between them */
+body.wide:has(#rig:not([hidden])) #hud{padding-left:80px;padding-right:80px}
+body.wide #hud .row{flex-wrap:nowrap}
+body.wide:has(#rig:not([hidden])) #mini{right:calc(env(safe-area-inset-right) + 80px)}
 .wide #pad{min-height:0;padding:0 18px 14px;align-items:flex-end}
 .wide .track,.wide #tu,.wide #ffire,.wide #fside,.wide #dpad,.wide #fire{pointer-events:auto}
 .wide .track{background:rgba(27,27,34,.42);border-color:rgba(130,130,150,.7)}
@@ -629,7 +633,7 @@ function drawFree3d(t){const W=cv.width,H=cv.height,u=Math.min(W,H)/390;
   g.strokeStyle="#4dff88";g.lineWidth=2*u;g.beginPath();for(const d of [-1,1]){g.moveTo(W/2+d*Math.min(W,H)*.02,H/2);g.lineTo(W/2+d*Math.min(W,H)*.07,H/2)}g.moveTo(W/2,H/2+Math.min(W,H)*.02);g.lineTo(W/2,H/2+Math.min(W,H)*.06);g.stroke();
   // which way your body points, compared with where you are looking
   g.save();g.translate(W/2,wide()?H*.64:H-34*u);g.rotate(-t.ta);g.strokeStyle=tint(t);g.strokeRect(-11*u,-15*u,22*u,30*u);g.beginPath();g.moveTo(-7*u,-5*u);g.lineTo(0,-12*u);g.lineTo(7*u,-5*u);g.stroke();g.restore();
-  if(Math.abs(t.ta)>.5){const w=Math.min(W*.38,H*.5),h=w*.62,x=wide()?W*.11:4*u,y=wide()?H*.11:4*u;g.save();g.translate(x,y);g.beginPath();g.rect(0,0,w,h);g.clip();g.fillStyle="#000";g.fillRect(0,0,w,h);
+  if(Math.abs(t.ta)>.5){const w=Math.min(W*.38,H*.5),h=w*.62,x=wide()?W*.12:4*u,y=wide()?H*.18:4*u;g.save();g.translate(x,y);g.beginPath();g.rect(0,0,w,h);g.clip();g.fillStyle="#000";g.fillRect(0,0,w,h);
     drawCountry3d(t,t.ha,w,h);g.fillStyle="#fff";g.font=`bold ${11*u}px ui-monospace,monospace`;g.fillText("DRIVER",5*u,13*u);g.restore();g.strokeStyle="#888";g.lineWidth=u;g.strokeRect(x,y,w,h)}}
 function drawCountryTop(){const mid={x:cam.x+vw/2-.5,y:cam.y+vh/2-.5};
   for(let y=Math.floor(cam.y);y<cam.y+vh;y++)for(let x=Math.floor(cam.x);x<cam.x+vw;x++){const v=grid[md(y)][md(x)],X=x*T,Y=y*T,m=ht(x,y);
