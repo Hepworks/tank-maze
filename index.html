@@ -49,9 +49,8 @@ body:has(#menu:not([hidden])) #hud{justify-content:flex-end}
 @media (max-height:700px){#menu{gap:4px!important;padding-top:40px!important}#opts{gap:4px!important}#menu .row button{padding:4px 7px!important}#menu #go{padding-top:5px!important;padding-bottom:5px!important}#code{padding:4px!important}#menu h1{font-size:17px!important}#menu #msg{font-size:12px}}
 .wide #menu h1{font-size:18px!important}
 @media (max-height:460px){.wide #menu{gap:3px!important;column-gap:10px!important;grid-template-columns:auto minmax(0,250px);padding-top:4px!important;padding-bottom:4px!important}
-.wide #opts{gap:3px!important}.wide #menu .row{gap:3px}.wide #menu .row button{padding:2px 6px!important;font-size:12px}.wide #hillrow input{height:20px}
+.wide #opts{gap:3px!important}.wide #menu .row{gap:3px}.wide #menu .row button{padding:2px 6px!important;font-size:12px}.wide #foes{height:18px}
 .wide #menu h1,.wide #menu #msg{align-self:end}.wide #menu h1{margin-top:34px}.wide #menu #msg{font-size:11px}}
-#hillrow label{display:flex;align-items:center;gap:4px;font-size:13px}#hillrow input{width:96px;height:26px;accent-color:#ffd23f}
 body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
 /* sideways: the view fills the screen and the controls float over it */
 body.wide{padding:0;display:block}
@@ -86,6 +85,37 @@ body.wide:has(#rig:not([hidden])) #mini{right:calc(env(safe-area-inset-right) + 
 .wide #opts[hidden]+#go,.wide #opts[hidden]~*{grid-column:1/span 2}
 </style>
 <div id="hud"><div id="score"></div><div class="row"><span id="clock"></span><button id="view">3D</button><button id="snd">Sound on</button><button id="quit">Menu</button></div></div>
+<style>
+#mapview{position:fixed;inset:0;z-index:6;background:#101014;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:6px;padding:calc(env(safe-area-inset-top) + 6px) 8px calc(env(safe-area-inset-bottom) + 6px)}
+#mapview[hidden]{display:none}
+#mapview button,#mapview select{padding:5px 9px;font-size:13px}
+#mapview select{color:#eee;background:#2a2a34;border:2px solid #555566;border-radius:8px;max-width:230px;font-family:inherit}
+#prev{width:min(94vw,calc(100vh - 330px),520px);height:auto;aspect-ratio:1;border:1px solid #888;image-rendering:auto}
+#mapside{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:100%}
+#tune label{display:flex;align-items:center;gap:8px;font-size:13px}#tune span{width:52px;text-align:right}#tune b{width:40px}
+#tune input,#foes{width:170px;height:24px;accent-color:#ffd23f}
+#label{font:inherit;font-size:16px;color:#eee;background:#000;border:2px solid #555566;border-radius:8px;padding:4px 8px;width:11em;-webkit-user-select:text;user-select:text}
+#use{background:#2f7d32;border-color:#6fd373;font-weight:bold}
+body.wide #mapview{flex-direction:row;gap:14px;justify-content:center}
+body.wide #prev{width:min(calc(100vh - 20px),45vw)}
+#mapname{font-size:12px}#mapnote{font-size:12px;min-height:1em}
+</style>
+<div id="mapview" hidden>
+<canvas id="prev" width="640" height="640"></canvas>
+<div id="mapside">
+<div id="mapinfo"></div>
+<div id="tune">
+<label><span>Hills</span><input type="range" id="freq" min="0" max="100" step="5"><b id="freqn"></b></label>
+<label><span>Height</span><input type="range" id="high" min="0" max="100" step="5"><b id="highn"></b></label>
+<label><span>Trees</span><input type="range" id="trees" min="0" max="100" step="5"><b id="treesn"></b></label>
+</div>
+<div class="row"><button id="reroll">Another map</button><button id="use">Play this map</button></div>
+<div class="row"><input id="label" maxlength="24" placeholder="Name this map" autocomplete="off"><button id="keep">Save</button></div>
+<div class="row"><select id="saved" aria-label="Saved maps"></select><button id="forget">Delete</button></div>
+<div class="row"><button id="mapback">Back, keep this map</button><button id="mapany">Back, new each round</button></div>
+<div id="mapnote" aria-live="polite"></div>
+</div>
+</div>
 <div id="wrap">
 <canvas id="c" width="336" height="336"></canvas>
 <canvas id="mini" width="192" height="192" hidden></canvas>
@@ -96,10 +126,10 @@ body.wide:has(#rig:not([hidden])) #mini{right:calc(env(safe-area-inset-right) + 
 <div class="row" data-k="mode">Rounds <button data-v="0">First to 3</button><button data-v="1">3 respawns</button><button data-v="2">Most kills</button><button data-v="3">Capture flag</button></div>
 <div class="row" data-k="sides" id="sides">Friends <button data-v="0">Same team</button><button data-v="1">Split up</button></div>
 <div class="row" data-k="len" id="len">Time <button data-v="30">30s</button><button data-v="60">1m</button><button data-v="120">2m</button><button data-v="180">3m</button><button data-v="300">5m</button><button data-v="600">10m</button></div>
-<div class="row" data-k="foes">Opponents <button>1</button><button>2</button><button>3</button><button>4</button><button>5</button></div>
+<div class="row">Opponents <input type="range" id="foes" min="1" max="19" value="3"><b id="foesn">3</b></div>
 <div class="row" data-k="maze">Maze <button data-v="1">Classic</button><button data-v="2">Lakes</button><button data-v="3">Bunkers</button><button data-v="4">Random</button><button data-v="5">Open hills</button></div>
-<div class="row" id="hillrow"><label>Hills <input type="range" id="freq" min="0" max="100" step="5"></label><label>Height <input type="range" id="high" min="0" max="100" step="5"></label></div>
-<div class="row" data-k="size">Size <button data-v="21">Standard</button><button data-v="41">Big</button><button data-v="81">Very big</button></div>
+<div class="row" id="maprow"><button id="mapbtn">Preview map</button><span id="mapname"></span><button id="unlock" aria-label="Go back to a new map each round">✕</button></div>
+<div class="row" data-k="size">Size <button data-v="21">Standard</button><button data-v="41">Big</button><button data-v="81">Very big</button><button data-v="161">Huge</button></div>
 <div class="row" data-k="skill">Skill <button data-v="0">Easy</button><button data-v="1">Normal</button></div>
 <div class="row" data-k="ramp">Computers <button data-v="0">Steady</button><button data-v="1">Speed up</button></div>
 </div>
@@ -153,7 +183,7 @@ body.wide:has(#rig:not([hidden])) #mini{right:calc(env(safe-area-inset-right) + 
 <script>
 "use strict";
 let N=21,view=21,cam={x:0,y:0};const T=16,DX=[0,1,0,-1],DY=[-1,0,1,0];
-const COLORS=["#ffd23f","#4fc3f7","#ff6b6b","#81e06a","#c58cff","#ff9f43"],NAMES=["Yellow","Blue","Red","Green","Purple","Orange"];
+const COLORS=["#ffd23f","#4fc3f7","#ff6b6b","#81e06a","#c58cff","#ff9f43","#ff8fd0","#3fe0c5","#c8f250","#8c9eff","#d7a86e","#e8e8e8","#ff5cf4","#2fbf71","#ffb3a7","#b0c4de","#f4e285","#9d7bff","#66ffe8","#ff7043"],NAMES=["Yellow","Blue","Red","Green","Purple","Orange","Pink","Teal","Lime","Indigo","Tan","White","Magenta","Jade","Coral","Steel","Sand","Violet","Mint","Rust"];
 const label=i=>i===me?"You":NAMES[i];
 // capture the flag: team 0 is blue, team 1 is red
 let flags=[],caps=[0,0],floorCells=[];
@@ -162,29 +192,33 @@ const foe=(a,b)=>a!==b&&!(ctf()&&a.team===b.team),tint=t=>ctf()?TEAM[t.team][t.n
 // the world has no edges: N is how far you go before you are back where you started
 const md=v=>((v%N)+N)%N,wd=d=>md(d+N/2)-N/2,nx=(v,ref)=>ref+wd(v-ref);
 const cell=(x,y)=>grid[md(Math.round(y))][md(Math.round(x))],key=(x,y)=>md(y)*N+md(x);
-const spawns=()=>{const q=Math.round(N/4),r=N-q,h=N/2;return[[q,q],[r,r],[r,q],[q,r],[h,0],[0,h]]};
+const spawns=()=>{const q=Math.round(N/4),r=N-q,h=N/2,o=Math.round(N/8),p=N-o;return[[q,q],[r,r],[r,q],[q,r],[h,0],[0,h],[0,0],[h,h],[h,q],[h,r],[q,h],[r,h],[q,0],[r,0],[0,q],[0,r],[o,o],[p,p],[p,o],[o,p]]};
 // Each maze is the top-left 11x11 quarter, mirrored four ways. # steel, b brick, . open
 const MAZES=[
 ["###########","#...bb....b","#.#.b#.bb.b","#...b..b...","#bbb..b..#b","#b#..##.b..","#...b#..b.b","#.b.....bbb","#.bb.#bb#..","#.#..b..b.b","#bb.bb.b..."],
 ["###########","#..b......#","#.##.bbb.b#","#b#..b.....","#...##.#bb.","#.bbb..#...","#.b..b...#.","#.b##..bb#.","#...b.#b...","#.b.b.#..b.","##b.......b"],
 ["###########","#....b.b.b.","#.bb.b.b.b.","#.b#...#...","#...bbb..bb","#bb.b#..b..","#...b..##..","#bbb..#b..b","#....b.b.bb","#.bb.b...b.","#.....bb..."]];
 const cv=document.getElementById("c"),g=cv.getContext("2d"),$=i=>document.getElementById(i);
-const opt={foes:3,maze:1,skill:0,size:21,mode:0,len:180,ramp:0,sides:1,freq:90,high:50};
+const opt={foes:3,maze:1,skill:0,size:21,mode:0,len:180,ramp:0,sides:1,freq:90,high:50,trees:50,seed:null,name:""};
 // the rules of the round in play: mode 0 last standing, 1 three respawns, 2 most kills
 let rules={mode:0,len:180,ramp:0};
 const mmss=s=>Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
-let grid,hp,tanks=[],shells=[],sparks=[],wins=[0,0,0,0,0,0],state="menu",time=0,ring=0,nextRing=90,pause=0,held=[],fireHeld=false,ac=null,sound=true;
+let grid,hp,tanks=[],shells=[],sparks=[],wins=Array(20).fill(0),state="menu",time=0,ring=0,nextRing=90,pause=0,held=[],fireHeld=false,ac=null,sound=true;
 let me=0,role="solo",inputs=[],events=[];
 
 function beep(f,d,type,v){if(!sound||!ac)return;try{const o=ac.createOscillator(),a=ac.createGain();o.type=type||"square";o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(40,ac.currentTime+d);a.gain.setValueAtTime(v||.04,ac.currentTime);a.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(a).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
 
-let classic=0;
-const rnd=n=>Math.random()*n|0,open=v=>v===0||v===3;
+
+// while a map is being built R is a seeded generator, so a map can be saved and rebuilt
+let R=Math.random;
+const seeded=a=>()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+let mapSeed=1,classic=0;
+const rnd=n=>R()*n|0,open=v=>v===0||v===3;
 // Random quarters are mirrored like the classics, so every corner gets the same map.
-function quarter(style,Q){const big=Q>21?14:Q>11?3.5:1,any=()=>2+rnd(Q-3);for(;;){const q=[...Array(Q)].map((_,y)=>[...Array(Q)].map((_,x)=>x&&y?".":"#"));
+function quarter(style,Q){const big=Q>41?56:Q>21?14:Q>11?3.5:1,any=()=>2+rnd(Q-3);for(;;){const q=[...Array(Q)].map((_,y)=>[...Array(Q)].map((_,x)=>x&&y?".":"#"));
   const put=(x,y,c)=>{if(x>0&&y>0&&x<Q&&y<Q)q[y][x]=c};
-  const brick=style===3?.28:style===2?.24:.3+Math.random()*.15,steel=style===4?.08:.03;
-  for(let y=1;y<Q;y++)for(let x=1;x<Q;x++){const n=Math.random();if(n<steel)put(x,y,"#");else if(n<steel+brick)put(x,y,"b")}
+  const brick=style===3?.28:style===2?.24:.3+R()*.15,steel=style===4?.08:.03;
+  for(let y=1;y<Q;y++)for(let x=1;x<Q;x++){const n=R();if(n<steel)put(x,y,"#");else if(n<steel+brick)put(x,y,"b")}
   if(style===3)for(let i=0;i<6*big;i++){let x=any(),y=any();const h=rnd(2);for(let k=0;k<3;k++)put(x+(h?k:0),y+(h?0:k),"#");put(x+(h?1:-1),y+(h?-1:1),"b")}
   const pools=style===2?4:style===4?rnd(3):0;
   for(let i=0;i<pools*big;i++){let x=any(),y=any();for(let k=5+rnd(6);k>0;k--){put(x,y,"w");const d=rnd(4);x=Math.max(1,Math.min(Q-1,x+DX[d]));y=Math.max(1,Math.min(Q-1,y+DY[d]))}}
@@ -192,7 +226,7 @@ function quarter(style,Q){const big=Q>21?14:Q>11?3.5:1,any=()=>2+rnd(Q-3);for(;;
   const seen=new Set(["1,1"]),todo=[[1,1]];while(todo.length){const [x,y]=todo.pop();for(let d=0;d<4;d++){const X=x+DX[d],Y=y+DY[d];if(q[Y]?.[X]&&q[Y][X]!=="#"&&!seen.has(X+","+Y)){seen.add(X+","+Y);todo.push([X,Y])}}}
   if(seen.has((Q-1)+","+(Q-1)))return q.map(row=>row.join(""))}}
 // Open country: scattered trees, clumps of hill and the odd pond. Mirrored like the other maps.
-function country(Q){const big=Q>21?14:Q>11?3.5:1,any=()=>2+rnd(Q-3);for(;;){const q=[...Array(Q)].map((_,y)=>[...Array(Q)].map((_,x)=>x&&y?(Math.random()<.11?"b":"."):"#"));
+function country(Q){const big=Q>41?56:Q>21?14:Q>11?3.5:1,any=()=>2+rnd(Q-3);for(;;){const q=[...Array(Q)].map((_,y)=>[...Array(Q)].map((_,x)=>x&&y?(R()<.11*opt.trees/100?"b":"."):"#"));
   const blob=(c,n)=>{let x=any(),y=any();for(;n>0;n--){q[y][x]=c;const d=rnd(4);x=Math.max(1,Math.min(Q-1,x+DX[d]));y=Math.max(1,Math.min(Q-1,y+DY[d]))}};
   for(let i=0;i<4*big;i++)blob("#",3+rnd(5));for(let i=0;i<2*big;i++)blob("w",2+rnd(4));
   const seen=new Set(["1,1"]),todo=[[1,1]];while(todo.length){const [x,y]=todo.pop();for(let d=0;d<4;d++){const X=x+DX[d],Y=y+DY[d];if(q[Y]?.[X]&&q[Y][X]!=="#"&&!seen.has(X+","+Y)){seen.add(X+","+Y);todo.push([X,Y])}}}
@@ -200,26 +234,28 @@ function country(Q){const big=Q>21?14:Q>11?3.5:1,any=()=>2+rnd(Q-3);for(;;){cons
 let terrain=false;
 // Bigger classics are the small one folded out, with the far edges opened into lanes.
 function unfold(m){const n=m.length,e=2*n-2;return [...Array(e+1)].map((_,y)=>[...Array(e+1)].map((_,x)=>{if(!x||!y)return"#";if(x===e||y===e)return(x+y)%4<2?"b":".";return m[y>n-1?e-y:y][x>n-1?e-x:x]}).join(""))}
-function loadMaze(){terrain=opt.maze===5;const M=opt.size,h=(M-1)/2,c=MAZES[classic%3],q=opt.maze===1?(M>41?unfold(unfold(c)):M>21?unfold(c):c):terrain?country(h+1):quarter(opt.maze,h+1);
+function loadMaze(count=opt.foes+1){R=seeded(mapSeed);terrain=opt.maze===5;const M=opt.size,h=(M-1)/2,c=MAZES[mapSeed%3],q=opt.maze===1?(M>81?unfold(unfold(unfold(c))):M>41?unfold(unfold(c)):M>21?unfold(c):c):terrain?country(h+1):quarter(opt.maze,h+1);
   N=M-1;view=Math.min(21,N);grid=[];hp=[];
   for(let y=0;y<N;y++){grid.push([]);hp.push([]);for(let x=0;x<N;x++){const ch=q[y>h?M-1-y:y][x>h?M-1-x:x];
     // the outer wall is gone: a broken line of brick marks where the map wraps
     grid[y][x]=!x||!y?(!terrain&&Math.min(x||y,N-(x||y))%4<2?1:0):ch==="#"?2:ch==="b"?1:ch==="w"?3:0;hp[y][x]=2}}
   if(terrain)loadCountry();
-  for(const [x,y] of spawns()){for(const [a,b] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]])grid[md(y+b)][md(x+a)]=0}
-  if(!terrain)connect()}
+  for(const [x,y] of spawns().slice(0,count)){for(const [a,b] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]])grid[md(y+b)][md(x+a)]=0}
+  if(!terrain)connect(count);R=Math.random}
 // no spawn may be walled in by steel: turn any steel that does it into brick
-function connect(){const [sx,sy]=spawns()[0],reach=()=>{const seen=new Set([key(sx,sy)]),todo=[[sx,sy]];while(todo.length){const [x,y]=todo.pop();for(let d=0;d<4;d++){const X=md(x+DX[d]),Y=md(y+DY[d]);if(grid[Y][X]!==2&&!seen.has(key(X,Y))){seen.add(key(X,Y));todo.push([X,Y])}}}return seen};
-  for(const [x,y] of spawns()){if(reach().has(key(x,y)))continue;const brick=(a,b)=>{if(grid[b][a]===2)grid[b][a]=1};
+function connect(count){const [sx,sy]=spawns()[0],reach=()=>{const seen=new Set([key(sx,sy)]),todo=[[sx,sy]];while(todo.length){const [x,y]=todo.pop();for(let d=0;d<4;d++){const X=md(x+DX[d]),Y=md(y+DY[d]);if(grid[Y][X]!==2&&!seen.has(key(X,Y))){seen.add(key(X,Y));todo.push([X,Y])}}}return seen};
+  for(const [x,y] of spawns().slice(0,count)){if(reach().has(key(x,y)))continue;const brick=(a,b)=>{if(grid[b][a]===2)grid[b][a]=1};
     for(let X=x;X!==sx;X+=Math.sign(sx-X))brick(X,y);for(let Y=y;Y!==sy;Y+=Math.sign(sy-Y))brick(sx,Y)}}
-const limit=()=>N>60?300:N>30?180:90;
-function newRound(){loadMaze();classic++;shells=[];sparks=[];time=0;ring=0;rules={mode:opt.mode,len:opt.len,ramp:opt.ramp};nextRing=rules.mode?Infinity:limit();cam={x:0,y:0};pause=1.2;
-  const seats=role==="host"?Math.max(0,...guests.map(c=>c.slot)):0;
-  // friends on one team need computer tanks to play against
-  let count=Math.max(opt.foes,seats)+1;if(ctf()&&!opt.sides)count=Math.min(6,Math.max(count,2*Math.min(3,1+(role==="host"?guests.length:0))));flags=[];caps=[0,0];
+const limit=()=>N>100?480:N>60?300:N>30?180:90;
+function newRound(){const seats0=role==="host"?Math.max(0,...guests.map(c=>c.slot)):0;
+  let count=Math.max(opt.foes,seats0)+1;if(opt.mode===3&&!opt.sides)count=Math.max(count,2*Math.min(3,1+(role==="host"?guests.length:0)));
+  mapSeed=opt.seed??3*(1+(Math.random()*3e8|0))+classic++%3;loadMaze(count);shells=[];sparks=[];time=0;ring=0;rules={mode:opt.mode,len:opt.len,ramp:opt.ramp};nextRing=rules.mode?Infinity:limit();cam={x:0,y:0};pause=1.2;
+  flags=[];caps=[0,0];
   inputs=[0,1,2,3,4,5].map(i=>inputs[i]||{d:-1,f:false,tap:false});inputs.forEach(n=>{n.tap=false;n.turn=null});camAng=null;
   tanks=spawns().slice(0,count).map(([x,y],i)=>({i,human:i===0||guests.some(c=>c.slot===i),x,y,tx:x,ty:y,dir:y<N/2?2:0,alive:true,cool:0,think:0,want:-1,ha:Math.atan2(N/2-x,-(N/2-y)),ta:0,k:0,lives:rules.mode===1?3:0,down:0,safe:0,team:0,n:0}));if(ctf())setTeams();resetRig();send();pads();state="play";score()}
-function score(){const h=ctf()?TEAMS.map((n,k)=>`<span style="color:${TEAM[k][0]}">${n} ${caps[k]}</span>`).join("")+(tanks[me]?`<span style="color:${tint(tanks[me])}">You: ${TEAMS[tanks[me].team]}. ${status()}</span>`:""):tanks.map(t=>`<span style="color:${COLORS[t.i]};opacity:${t.alive?1:.4}">${label(t.i)} ${rules.mode?t.k:wins[t.i]}${rules.mode===1?" \u2665"+t.lives:""}</span>`).join("");if($("score").innerHTML!==h)$("score").innerHTML=h}
+function crowd(){const t=tanks[me]||tanks[0],val=o=>rules.mode?o.k:wins[o.i],best=tanks.reduce((a,b)=>val(b)>val(a)?b:a),left=tanks.filter(o=>o.alive).length;
+  return`<span style="color:${COLORS[t.i]};opacity:${t.alive?1:.4}">${label(t.i)} ${val(t)}${rules.mode===1?" \u2665"+t.lives:""}</span><span>${left} of ${tanks.length} left</span>`+(val(best)>0&&best.i!==t.i?`<span style="color:${COLORS[best.i]}">Top: ${NAMES[best.i]} ${val(best)}</span>`:"")}
+function score(){const h=ctf()?TEAMS.map((n,k)=>`<span style="color:${TEAM[k][0]}">${n} ${caps[k]}</span>`).join("")+(tanks[me]?`<span style="color:${tint(tanks[me])}">You: ${TEAMS[tanks[me].team]}. ${status()}</span>`:""):tanks.length>6?crowd():tanks.map(t=>`<span style="color:${COLORS[t.i]};opacity:${t.alive?1:.4}">${label(t.i)} ${rules.mode?t.k:wins[t.i]}${rules.mode===1?" \u2665"+t.lives:""}</span>`).join("");if($("score").innerHTML!==h)$("score").innerHTML=h}
 const paint=t=>t.safe>0&&(time*8|0)%2?"#fff":tint(t);
 // ---- capture the flag ----
 // squares a tank can actually get to and from: no rock, and no slope too steep to climb
@@ -231,7 +267,7 @@ function findFloor(){const [sx,sy]=spawns()[0],seen=new Set([key(sx,sy)]),todo=[
 const gapTo=(x,y,p)=>Math.hypot(wd(x-p[0]),wd(y-p[1]));
 const spotNear=(p,r)=>{const c=floorCells.filter(([x,y])=>{const d=gapTo(x,y,p);return d>=1&&d<=r&&!tankAt(x,y)});return c[rnd(c.length)]||p};
 function setTeams(){const humans=tanks.filter(t=>t.human);let h=0;
-  const size=[0,0];for(const t of humans){t.team=opt.sides?h%2:h<3?0:1;t.n=size[t.team]++;h++}
+  const size=[0,0];for(const t of humans){t.team=opt.sides?h%2:h<Math.ceil(tanks.length/2)?0:1;t.n=size[t.team]++;h++}
   for(const t of tanks)if(!t.human){t.team=size[0]<size[1]?0:1;t.n=size[t.team]++}
   floorCells=findFloor();
   const a=floorCells[rnd(floorCells.length)],far=floorCells.reduce((m,p)=>Math.max(m,gapTo(p[0],p[1],a)),0),others=floorCells.filter(p=>gapTo(p[0],p[1],a)>=far*.75),b=others[rnd(others.length)];
@@ -251,7 +287,7 @@ function stepFlags(dt){flags.forEach((f,k)=>{
     else if(away&&d<.8){goHome(f);score();return}}
   if(away&&(f.left-=dt)<=0){goHome(f);score()}})}
 // where a computer tank is heading: take the flag, bring it home, guard, or search
-function errand(t,dt){const mine=flags[t.team],theirs=flags[1-t.team],mates=tanks.filter(o=>o.team===t.team).length,guard=mates>1&&t.n===mates-1;
+function errand(t,dt){const mine=flags[t.team],theirs=flags[1-t.team],mates=tanks.filter(o=>o.team===t.team).length,guard=mates>1&&(mates<3?t.n===mates-1:t.n%3===2);
   if(theirs.carrier===t.i)return mine.home;
   const loose=mine.carrier>=0||mine.x!==mine.home[0]||mine.y!==mine.home[1];
   if(loose&&(guard||mates===1))return[md(Math.round(mine.x)),md(Math.round(mine.y))];
@@ -359,13 +395,13 @@ function bot(t,dt){
   }
   move(t,t.want,dt)}
 
-function closeRing(){ring++;nextRing+=N>60?1.5:N>30?2.5:4;const shut=(x,y)=>Math.min(x,N-x,y,N-y)<ring;
+function closeRing(){ring++;nextRing+=N>100?.8:N>60?1.5:N>30?2.5:4;const shut=(x,y)=>Math.min(x,N-x,y,N-y)<ring;
   for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(shut(x,y))grid[y][x]=2;
   for(const t of tanks)if(t.alive&&(shut(md(t.tx),md(t.ty))||shut(md(Math.round(t.x)),md(Math.round(t.y)))))kill(t);sfx("ring",0)}
 function menu(text){state="menu";$("msg").innerHTML=text;$("menu").hidden=false}
 function result(w,match,kills){
   if(ctf())return menu(`<b style="color:${w<0?"#fff":TEAM[w][0]}">${w<0?"It's a draw!":tanks[me]?.team===w?"YOUR TEAM WINS!":TEAMS[w]+" team wins."}</b><br><span style="color:${TEAM[0][0]}">Blue ${caps[0]}</span> &nbsp; <span style="color:${TEAM[1][0]}">Red ${caps[1]}</span>`);
-  if(rules.mode){const list=kills.map((k,i)=>[k,i]).sort((a,b)=>b[0]-a[0]).map(([k,i])=>`<span style="color:${COLORS[i]}">${label(i)} ${k}</span>`).join(" &nbsp; ");
+  if(rules.mode){const list=kills.map((k,i)=>[k,i]).sort((a,b)=>b[0]-a[0]).slice(0,8).map(([k,i])=>`<span style="color:${COLORS[i]}">${label(i)} ${k}</span>`).join(" &nbsp; ");
     return menu(`<b style="color:${w<0?"#fff":COLORS[w]}">${w<0?"It's a draw!":w===me?"YOU WIN!":NAMES[w]+" wins."}</b><br>Kills: ${list}`)}
   const who=w<0?"Draw!":w===me?"You win the round!":NAMES[w]+" wins the round.";
   menu(match?`<b style="color:${COLORS[w]}">${w===me?"YOU WIN THE MATCH!":NAMES[w]+" wins the match."}</b>`:who)}
@@ -388,7 +424,7 @@ function update(dt){
       const match=!rules.mode&&w>=0&&wins[w]>=3,kills=tanks.map(t=>t.k);
       state="menu";result(w,match,kills);$("go").textContent=match||rules.mode?"Play again":"Next round";
       if(role==="host")toAll({t:"end",w,match,wins,kills,caps,mode:rules.mode});
-      if(match)wins=[0,0,0,0,0,0]},900)}}
+      if(match)wins=Array(20).fill(0)},900)}}
 // the camera stays on you once the whole map no longer fits (and always in open country)
 function follow(){const t=watch();
   if(view>=N&&!terrain)cam={x:0,y:0};else if(t)cam={x:t.x+.5-vw/2,y:t.y+.5-vh/2}}
@@ -449,7 +485,7 @@ function draw(){
       if(hp[md(y)][md(x)]<2){g.fillStyle="#000";g.fillRect(X+3,Y+2,4,4);g.fillRect(X+9,Y+9,5,4);g.fillRect(X+6,Y+6,3,3)}}}
   for(const t of tanks){if(!t.alive)continue;const px=nx(t.x,mid.x)*T,py=nx(t.y,mid.y)*T;g.save();g.translate(px+8,py+8);g.rotate(t.dir*Math.PI/2);
     g.fillStyle="#666";g.fillRect(-7,-6,4,13);g.fillRect(3,-6,4,13);g.fillStyle=paint(t);g.fillRect(-4,-4,8,10);g.fillRect(-1,-8,2,6);
-    g.fillStyle="#000";for(let k=0;k<t.i;k++)g.fillRect(-3+k*2.5,3,1.5,2);g.restore();
+    g.fillStyle="#000";for(let k=0;k<(t.i<6?t.i:0);k++)g.fillRect(-3+k*2.5,3,1.5,2);g.restore();
     if(t.i===me&&pause>0){g.strokeStyle="#fff";g.strokeRect(px-2,py-2,20,20)}}
   flagsTop(mid);g.fillStyle="#fff";for(const s of shells)g.fillRect(nx(s.x,mid.x)*T+6,nx(s.y,mid.y)*T+6,4,4);
   for(const s of sparks){g.fillStyle=s.c;g.fillRect(nx(s.x,mid.x)*T,nx(s.y,mid.y)*T,2,2)}
@@ -460,11 +496,12 @@ function flagsTop(mid){for(const {f,k} of known()){const X=nx(f.x,mid.x)*T,Y=nx(
   if(away){g.strokeStyle=TEAM[k][0];g.lineWidth=2;g.strokeRect(nx(f.home[0],mid.x)*T,nx(f.home[1],mid.y)*T,T,T)}
   const up=f.carrier>=0?-9:0;g.fillStyle="#fff";g.fillRect(X+4,Y-4+up,2,18);g.fillStyle=TEAM[k][0];g.beginPath();g.moveTo(X+6,Y-4+up);g.lineTo(X+17,Y+1+up);g.lineTo(X+6,Y+6+up);g.fill()}}
 // Shows only what you could hear: shots (bright flash and ring) and engines, fainter with distance.
-const mini=$("mini"),mg=mini.getContext("2d");
+const mini=$("mini"),mg=mini.getContext("2d"),back=document.createElement("canvas");back.width=back.height=192;let backStamp="";
 function drawMini(){mini.hidden=state==="menu"||(!view3d&&!terrain&&view>=N);if(mini.hidden)return;const k=192/N,self=tanks[me],ox=self?Math.round(self.x)-N/2:0,oy=self?Math.round(self.y)-N/2:0;
-  const dots=(want,style)=>{mg.fillStyle=style;for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(grid[y][x]===want)mg.fillRect(md(x-ox)*k,md(y-oy)*k,k,k)};
-  mg.clearRect(0,0,192,192);dots(2,"rgba(255,255,255,.16)");
-  if(view3d)dots(1,terrain?"rgba(105,217,127,.4)":"rgba(255,154,61,.35)");
+  const stamp=[ox,oy,view3d,N,mapSeed,ring,performance.now()/500|0].join();
+  if(stamp!==backStamp){backStamp=stamp;const bg=back.getContext("2d"),dots=(want,style)=>{bg.fillStyle=style;for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(grid[y][x]===want)bg.fillRect(md(x-ox)*k,md(y-oy)*k,k,k)};
+    bg.clearRect(0,0,192,192);dots(2,"rgba(255,255,255,.16)");if(view3d)dots(1,terrain?"rgba(105,217,127,.4)":"rgba(255,154,61,.35)")}
+  mg.clearRect(0,0,192,192);mg.drawImage(back,0,0);
   mg.strokeStyle="rgba(255,255,255,.5)";mg.lineWidth=2;if(!view3d)mg.strokeRect(96-vw*k/2,96-vh*k/2,vw*k,vh*k);
   for(const t of tanks){if(!t.alive)continue;const X=md(t.x-ox+.5)*k,Y=md(t.y-oy+.5)*k,shot=t.shotAt!==undefined?time-t.shotAt:9;
     if(t.i===me){mg.globalAlpha=1;mg.fillStyle=tint(t);
@@ -509,12 +546,47 @@ const KEYS={ArrowUp:0,ArrowRight:1,ArrowDown:2,ArrowLeft:3};
 addEventListener("keydown",e=>{if(e.code in KEYS){e.preventDefault();const d=KEYS[e.code];held=held.filter(x=>x!==d).concat(d)}if(e.code==="Space"){e.preventDefault();fireHeld=true}send()});
 addEventListener("keyup",e=>{if(e.code in KEYS)held=held.filter(x=>x!==KEYS[e.code]);if(e.code==="Space")fireHeld=false;send()});
 
-for(const k of ["freq","high"]){$(k).value=opt[k];$(k).oninput=()=>{opt[k]=+$(k).value}}
+const marks=[];
+const fresh=()=>{wins=Array(20).fill(0);$("go").textContent="Start"};
+$("foes").oninput=()=>{opt.foes=+$("foes").value;$("foesn").textContent=opt.foes;fresh()};
+// ---- the map screen: look before you play, tune it, and keep the good ones
+const SIZES={21:"Standard",41:"Big",81:"Very big",161:"Huge"},KINDS={1:"Classic",2:"Lakes",3:"Bunkers",4:"Random",5:"Open hills"};
+let saved=[],shown=1;
+try{saved=JSON.parse(localStorage.getItem("tankMaps"))||[]}catch(e){}
+const store=()=>{try{localStorage.setItem("tankMaps",JSON.stringify(saved));return true}catch(e){return false}};
+const newSeed=()=>1+(Math.random()*1e9|0);
+function lockLabel(){$("mapname").textContent=opt.seed===null?"New map each round":opt.name||"Previewed map";$("unlock").style.display=opt.seed===null?"none":""}
+function unlock(){opt.seed=null;opt.name="";lockLabel()}
+function preview(){mapSeed=shown;loadMaze();const c=$("prev"),p=c.getContext("2d"),k=c.width/N;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){const v=grid[y][x],m=terrain?ht(x,y):0;
+    p.fillStyle=v===2?"#c9ced8":v===3?"#1d6fc4":terrain?`rgb(${28+m*55|0},${52+m*34|0},${30+m*9|0})`:v===1?"#b4531f":"#101014";p.fillRect(x*k,y*k,k+.6,k+.6);
+    if(terrain&&v===1){p.fillStyle="#3ddc63";p.beginPath();p.arc((x+.5)*k,(y+.5)*k,Math.max(1,k*.35),0,7);p.fill()}}
+  spawns().slice(0,opt.foes+1).forEach(([x,y],i)=>{p.fillStyle=COLORS[i];p.strokeStyle="#000";p.lineWidth=4;p.beginPath();p.arc((x+.5)*k,(y+.5)*k,Math.max(11,k*.45),0,7);p.fill();p.stroke()});
+  $("mapinfo").textContent=KINDS[opt.maze]+", "+SIZES[opt.size]+", "+(opt.foes+1)+" tanks";
+  $("tune").style.display=terrain?"":"none";for(const s of ["freq","high","trees"]){$(s).value=opt[s];$(s+"n").textContent=opt[s]+"%"}}
+function listSaved(pick=""){$("saved").innerHTML=`<option value="">Saved maps (${saved.length})</option>`+saved.map((m,i)=>`<option value="${i}"></option>`).join("");
+  saved.forEach((m,i)=>$("saved").options[i+1].textContent=m.name+" - "+KINDS[m.maze]+", "+SIZES[m.size]);$("saved").value=pick;$("forget").disabled=pick===""}
+let queued=0;
+const redraw=()=>{if(!queued)queued=setTimeout(()=>{queued=0;preview()},60)};
+for(const s of ["freq","high","trees"])$(s).oninput=()=>{opt[s]=+$(s).value;$(s+"n").textContent=opt[s]+"%";opt.name="";lockLabel();$("saved").value="";fresh();redraw()};
+$("mapbtn").onclick=()=>{shown=opt.seed??newSeed();$("mapnote").textContent="";$("label").value=opt.name;listSaved();$("mapview").hidden=false;preview()};
+$("reroll").onclick=()=>{shown=newSeed();$("label").value="";$("mapnote").textContent="";$("saved").value="";$("forget").disabled=true;preview()};
+$("keep").onclick=()=>{const name=$("label").value.trim().slice(0,24)||"Map "+(saved.length+1),m={name,seed:shown,maze:opt.maze,size:opt.size,freq:opt.freq,high:opt.high,trees:opt.trees};
+  const at=saved.findIndex(o=>o.name===name);if(at<0)saved.push(m);else saved[at]=m;const ok=store();listSaved(String(saved.indexOf(m)));$("label").value=name;$("mapnote").textContent=ok?"Saved as "+name+".":"This browser would not save it."};
+$("saved").onchange=()=>{const v=$("saved").value,m=saved[+v];$("forget").disabled=v==="";if(v===""||!m)return;
+  for(const s of ["maze","size","freq","high","trees"])opt[s]=m[s];shown=m.seed;$("label").value=m.name;$("mapnote").textContent="";marks.forEach(f=>f());fresh();preview()};
+$("forget").onclick=()=>{const v=$("saved").value;if(v==="")return;const [gone]=saved.splice(+v,1);store();listSaved();$("mapnote").textContent="Removed "+gone.name+"."};
+const lockShown=()=>{opt.seed=shown;const m=saved.find(o=>o.seed===shown&&o.size===opt.size&&o.maze===opt.maze&&o.freq===opt.freq&&o.high===opt.high&&o.trees===opt.trees);opt.name=m?m.name:"";lockLabel();fresh();$("mapview").hidden=true};
+$("use").onclick=()=>{lockShown();$("go").click()};
+$("mapback").onclick=lockShown;
+$("mapany").onclick=()=>{unlock();fresh();$("mapview").hidden=true};
+$("unlock").onclick=()=>{unlock();fresh()};
+lockLabel();
 document.querySelectorAll(".row[data-k]").forEach(row=>{const k=row.dataset.k,bs=[...row.querySelectorAll("button")];
-  const mark=()=>{bs.forEach(b=>b.setAttribute("aria-pressed",+(b.dataset.v??b.textContent)===opt[k]));if(k==="mode"){$("len").style.display=opt.mode?"":"none";$("sides").style.display=opt.mode===3?"":"none"}if(k==="maze")$("hillrow").style.display=opt.maze===5?"":"none"};
-  bs.forEach(b=>b.onclick=()=>{const v=+(b.dataset.v??b.textContent);if(v!==opt[k]){opt[k]=v;wins=[0,0,0,0,0,0];$("go").textContent="Start"}mark()});mark()});
+  const mark=()=>{bs.forEach(b=>b.setAttribute("aria-pressed",+(b.dataset.v??b.textContent)===opt[k]));if(k==="mode"){$("len").style.display=opt.mode?"":"none";$("sides").style.display=opt.mode===3?"":"none"}};
+  bs.forEach(b=>b.onclick=()=>{const v=+(b.dataset.v??b.textContent);if(v!==opt[k]){opt[k]=v;fresh();if(k==="maze"||k==="size")unlock()}mark()});marks.push(mark);mark()});
 $("go").onclick=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}$("menu").hidden=true;held=[];fireHeld=false;send();newRound()};
-$("quit").onclick=()=>{wins=[0,0,0,0,0,0];$("go").textContent="Start";if(role==="guest"){location.href=location.pathname;return}
+$("quit").onclick=()=>{wins=Array(20).fill(0);$("go").textContent="Start";if(role==="guest"){location.href=location.pathname;return}
   menu("Pick your match.");if(role==="host")toAll({t:"menu"})};
 const viewLabel=()=>$("view").textContent=view3d?"Top view":"3D";
 $("view").onclick=()=>{view3d=!view3d;camAng=null;try{localStorage.setItem("tank3d",view3d?"1":"0")}catch(e){}viewLabel();send()};viewLabel();
@@ -524,8 +596,8 @@ $("snd").onclick=()=>{sound=!sound;$("snd").textContent=sound?"Sound on":"Sound 
 // ---- open country: free driving on real slopes, two tracks and a turret ----
 let hills=[];
 const wrapA=a=>Math.atan2(Math.sin(a),Math.cos(a)),clampN=(v,a,b)=>Math.max(a,Math.min(b,v));
-function makeHills(){const h=N/2,list=[],count=Math.round((N>60?40:N>30?11:4)*opt.freq/90);
-  for(let i=0;i<count;i++){const r=1.1+Math.random()*1.5;list.push([2+Math.random()*(h-3),2+Math.random()*(h-3),(.7+Math.random()*1.5)*opt.high/50,r])}
+function makeHills(){const h=N/2,list=[],base=N>100?160:N>60?40:N>30?11:4,count=Math.round(base*opt.freq/90),R=seeded(mapSeed^0x5bd1e995);
+  for(let i=0;i<count;i++){const r=1.1+R()*1.5;list.push([2+R()*(h-3),2+R()*(h-3),(.7+R()*1.5)*opt.high/50,r])}
   // mirrored like the maps, so every corner is equally good
   hills=list.flatMap(([x,y,a,r])=>[[x,y,a,r],[N-x,y,a,r],[x,N-y,a,r],[N-x,N-y,a,r]]).map(v=>v.map(n=>+n.toFixed(2)));bake()}
 // heights are worked out once, every half square, then read back
@@ -685,7 +757,7 @@ function host(tries=0){
   $("host").disabled=true;say("Opening a room...");
   const code=[...Array(4)].map(()=>"ABCDEFGHJKLMNPQRSTUVWXYZ"[rnd(24)]).join("");
   peer=new Peer(PREFIX+code,PEER_OPTS);
-  peer.on("open",()=>{role="host";wins=[0,0,0,0,0,0];state="menu";hosting();lobby();$("go").textContent="Start";
+  peer.on("open",()=>{role="host";wins=Array(20).fill(0);state="menu";hosting();lobby();$("go").textContent="Start";
     lagTimer=setInterval(()=>{toAll({t:"ping",at:performance.now()});lag=Math.min(150,Math.max(0,...guests.map(c=>c.lag||0)))},1000)});
   peer.on("connection",c=>{
     c.on("open",()=>{const slot=[1,2,3,4,5].find(i=>!guests.some(g=>g.slot===i));
@@ -700,19 +772,22 @@ function host(tries=0){
   peer.on("disconnected",()=>{if(!peer.destroyed)peer.reconnect()});
   peer.on("error",e=>{if(e.type==="unavailable-id"&&tries<5){peer.destroy();host(tries+1)}
     else if(role!=="host"){$("host").disabled=false;say("Could not open a room ("+e.type+").")}})}
+const r3=v=>Math.round(v*1000)/1000;
 function broadcast(now){
   if(now-lastSent<33||!guests.length)return;
   if(state==="menu"){events=[];return}
   lastSent=now;
   const map=grid.map(r=>r.join("")).join(""),cracked=hp.map(r=>r.map(v=>v<2?1:0).join("")).join("");
   const m={t:"s",terrain,state,time,pause,wins,rules,flags,caps,ev:events,
-    tanks:tanks.map(t=>[t.x,t.y,t.dir,t.alive?1:0,t.idle||0,t.shotAt??null,t.ha,t.ta,t.k,t.lives,t.down,t.safe,t.team,t.n]),shells:shells.map(s=>[s.x,s.y,s.dir,s.z])};
+    tanks:tanks.map(t=>[r3(t.x),r3(t.y),t.dir,t.alive?1:0,r3(t.idle||0),t.shotAt??null,r3(t.ha),r3(t.ta),t.k,t.lives,r3(t.down),r3(t.safe),t.team,t.n]),shells:shells.map(s=>[r3(s.x),r3(s.y),s.dir,s.z])};
   events=[];
-  const hk=JSON.stringify(hills);
+  const hk=JSON.stringify({t:"hills",N,hills}),mk=JSON.stringify({t:"map",N,map,cracked});
   for(const c of guests){if(!c.open)continue;
-    if(c.hills!==hk){c.send({t:"hills",N,hills});c.hills=hk}
-    if(c.map!==map+cracked){c.send({t:"map",N,map});c.send({t:"hp",cracked});c.map=map+cracked}
+    if(c.hills!==hk){pieces(c,hk);c.hills=hk}
+    if(c.map!==mk){pieces(c,mk);c.map=mk}
     c.send(m)}}
+function pieces(c,text){const size=8000,n=Math.ceil(text.length/size);for(let i=0;i<n;i++)c.send({t:"piece",i,n,data:text.slice(i*size,(i+1)*size)})}
+let parts=[];
 function join(){
   const code=$("code").value.trim().toUpperCase();
   if(!window.Peer)return say("Multiplayer could not load.");
@@ -737,9 +812,9 @@ function receive(m){
     menu(`You are <b style="color:${COLORS[me]}">${NAMES[me]}</b>.`);say("Waiting for the host to start...")}
   if(m.t==="menu"){menu(`You are <b style="color:${COLORS[me]}">${NAMES[me]}</b>.`);say("Waiting for the host to start...")}
   if(m.t==="end"){wins=m.wins;rules.mode=m.mode;caps=m.caps;score();result(m.w,m.match,m.kills);say("Waiting for the host...")}
+  if(m.t==="piece"){if(!m.i)parts=[];parts.push(m.data);if(parts.length===m.n)receive(JSON.parse(parts.join("")));return}
   if(m.t==="hills"){N=m.N;hills=m.hills;bake()}
-  if(m.t==="map"){N=m.N;grid=[];for(let y=0;y<N;y++)grid.push([...m.map.slice(y*N,(y+1)*N)].map(Number))}
-  if(m.t==="hp"){hp=[];for(let y=0;y<N;y++)hp.push([...m.cracked.slice(y*N,(y+1)*N)].map(c=>c==="1"?1:2))}
+  if(m.t==="map"){N=m.N;grid=[];for(let y=0;y<N;y++)grid.push([...m.map.slice(y*N,(y+1)*N)].map(Number));hp=[];for(let y=0;y<N;y++)hp.push([...m.cracked.slice(y*N,(y+1)*N)].map(c=>c==="1"?1:2))}
   if(m.t==="s"){
     if(!$("menu").hidden){if(m.state!=="play")return;$("menu").hidden=true;view=Math.min(21,N);sparks=[];tanks=[];resetRig();send()}
     state=m.state;terrain=m.terrain;pads();time=m.time;pause=m.pause;wins=m.wins;rules=m.rules;flags=m.flags;caps=m.caps;const gone=tanks[me]&&!tanks[me].alive;
