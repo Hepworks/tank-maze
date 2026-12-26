@@ -44,7 +44,7 @@ canvas{image-rendering:pixelated;background:#000}
 <h1>TANK MAZE</h1>
 <div id="msg">Break the bricks. Water slows you down.<br>First to 3 rounds.</div>
 <div id="opts">
-<div class="row" data-k="foes">Opponents <button>1</button><button>2</button><button>3</button></div>
+<div class="row" data-k="foes">Opponents <button>1</button><button>2</button><button>3</button><button>4</button><button>5</button></div>
 <div class="row" data-k="maze">Maze <button data-v="1">Classic</button><button data-v="2">Lakes</button><button data-v="3">Bunkers</button><button data-v="4">Random</button><button data-v="5">Open hills</button></div>
 <div class="row" data-k="size">Size <button data-v="21">Standard</button><button data-v="41">Big</button></div>
 <div class="row" data-k="skill">Skill <button data-v="0">Easy</button><button data-v="1">Normal</button></div>
@@ -99,9 +99,9 @@ canvas{image-rendering:pixelated;background:#000}
 <script>
 "use strict";
 let N=21,view=21,cam={x:0,y:0};const T=16,DX=[0,1,0,-1],DY=[-1,0,1,0];
-const COLORS=["#ffd23f","#4fc3f7","#ff6b6b","#81e06a"],NAMES=["Yellow","Blue","Red","Green"];
+const COLORS=["#ffd23f","#4fc3f7","#ff6b6b","#81e06a","#c58cff","#ff9f43"],NAMES=["Yellow","Blue","Red","Green","Purple","Orange"];
 const label=i=>i===me?"You":NAMES[i];
-const spawns=()=>[[1,1],[N-2,N-2],[N-2,1],[1,N-2]];
+const spawns=()=>[[1,1],[N-2,N-2],[N-2,1],[1,N-2],[(N-1)/2,1],[(N-1)/2,N-2]];
 // Each maze is the top-left 11x11 quarter, mirrored four ways. # steel, b brick, . open
 const MAZES=[
 ["###########","#...bb....b","#.#.b#.bb.b","#...b..b...","#bbb..b..#b","#b#..##.b..","#...b#..b.b","#.b.....bbb","#.bb.#bb#..","#.#..b..b.b","#bb.bb.b..."],
@@ -109,7 +109,7 @@ const MAZES=[
 ["###########","#....b.b.b.","#.bb.b.b.b.","#.b#...#...","#...bbb..bb","#bb.b#..b..","#...b..##..","#bbb..#b..b","#....b.b.bb","#.bb.b...b.","#.....bb..."]];
 const cv=document.getElementById("c"),g=cv.getContext("2d"),$=i=>document.getElementById(i);
 const opt={foes:3,maze:1,skill:0,size:21};
-let grid,hp,tanks=[],shells=[],sparks=[],wins=[0,0,0,0],state="menu",time=0,ring=0,nextRing=90,pause=0,held=[],fireHeld=false,ac=null,sound=true;
+let grid,hp,tanks=[],shells=[],sparks=[],wins=[0,0,0,0,0,0],state="menu",time=0,ring=0,nextRing=90,pause=0,held=[],fireHeld=false,ac=null,sound=true;
 let me=0,role="solo",inputs=[],events=[];
 
 function beep(f,d,type,v){if(!sound||!ac)return;try{const o=ac.createOscillator(),a=ac.createGain();o.type=type||"square";o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(40,ac.currentTime+d);a.gain.setValueAtTime(v||.04,ac.currentTime);a.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(a).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
@@ -139,12 +139,16 @@ function bigClassic(m){return [...Array(21)].map((_,y)=>[...Array(21)].map((_,x)
 function loadMaze(){terrain=opt.maze===5;N=opt.size;view=21;grid=[];hp=[];const h=(N-1)/2,c=MAZES[classic%3],q=opt.maze===1?(N>21?bigClassic(c):c):terrain?country(h+1):quarter(opt.maze,h+1);
   for(let y=0;y<N;y++){grid.push([]);hp.push([]);for(let x=0;x<N;x++){const ch=q[y>h?N-1-y:y][x>h?N-1-x:x];grid[y][x]=ch==="#"?2:ch==="b"?1:ch==="w"?3:0;hp[y][x]=2}}
   if(terrain)loadCountry();
-  for(const [x,y] of spawns()){for(const [a,b] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]){const X=x+a,Y=y+b;if(X>0&&Y>0&&X<N-1&&Y<N-1)grid[Y][X]=0}}}
+  for(const [x,y] of spawns()){for(const [a,b] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]){const X=x+a,Y=y+b;if(X>0&&Y>0&&X<N-1&&Y<N-1)grid[Y][X]=0}}
+  if(!terrain)connect()}
+// no spawn may be walled in by steel: turn any steel that does it into brick
+function connect(){const reach=()=>{const seen=new Set([N+1]),todo=[[1,1]];while(todo.length){const [x,y]=todo.pop();for(let d=0;d<4;d++){const X=x+DX[d],Y=y+DY[d];if(X>0&&Y>0&&X<N-1&&Y<N-1&&grid[Y][X]!==2&&!seen.has(Y*N+X)){seen.add(Y*N+X);todo.push([X,Y])}}}return seen};
+  for(const [x,y] of spawns()){if(reach().has(y*N+x))continue;for(let X=x;X>=1;X--)if(grid[y][X]===2)grid[y][X]=1;for(let Y=y;Y>=1;Y--)if(grid[Y][1]===2)grid[Y][1]=1}}
 
 const limit=()=>opt.size>21?180:90;
 function newRound(){loadMaze();classic++;shells=[];sparks=[];time=0;ring=0;nextRing=limit();cam={x:0,y:0};pause=1.2;
   const seats=role==="host"?Math.max(0,...guests.map(c=>c.slot)):0;
-  inputs=[0,1,2,3].map(i=>inputs[i]||{d:-1,f:false,tap:false});inputs.forEach(n=>{n.tap=false;n.turn=null});camAng=null;
+  inputs=[0,1,2,3,4,5].map(i=>inputs[i]||{d:-1,f:false,tap:false});inputs.forEach(n=>{n.tap=false;n.turn=null});camAng=null;
   tanks=spawns().slice(0,Math.max(opt.foes,seats)+1).map(([x,y],i)=>({i,human:i===0||guests.some(c=>c.slot===i),x,y,tx:x,ty:y,dir:y<N/2?2:0,alive:true,cool:0,think:0,want:-1,ha:Math.atan2((N-1)/2-x,-((N-1)/2-y)),ta:0}));resetRig();send();pads();state="play";score()}
 function score(){$("score").innerHTML=tanks.map(t=>`<span style="color:${COLORS[t.i]};opacity:${t.alive?1:.4}">${label(t.i)} ${wins[t.i]}</span>`).join("")}
 
@@ -248,7 +252,7 @@ function update(dt){
       const match=w>=0&&wins[w]>=3;
       state="menu";result(w,match);$("go").textContent=match?"Play again":"Next round";
       if(role==="host")toAll({t:"end",w,match,wins});
-      if(match)wins=[0,0,0,0]},900)}}
+      if(match)wins=[0,0,0,0,0,0]},900)}}
 
 function follow(){const t=tanks[me]?.alive?tanks[me]:tanks.find(o=>o.alive),half=view/2,clamp=v=>Math.max(0,Math.min(N-view,v));
   cam=t?{x:clamp(t.x+.5-half),y:clamp(t.y+.5-half)}:{x:clamp(cam.x),y:clamp(cam.y)}}
@@ -353,9 +357,9 @@ addEventListener("keyup",e=>{if(e.code in KEYS)held=held.filter(x=>x!==KEYS[e.co
 
 document.querySelectorAll(".row[data-k]").forEach(row=>{const k=row.dataset.k,bs=[...row.querySelectorAll("button")];
   const mark=()=>bs.forEach(b=>b.setAttribute("aria-pressed",+(b.dataset.v??b.textContent)===opt[k]));
-  bs.forEach(b=>b.onclick=()=>{const v=+(b.dataset.v??b.textContent);if(v!==opt[k]){opt[k]=v;wins=[0,0,0,0];$("go").textContent="Start"}mark()});mark()});
+  bs.forEach(b=>b.onclick=()=>{const v=+(b.dataset.v??b.textContent);if(v!==opt[k]){opt[k]=v;wins=[0,0,0,0,0,0];$("go").textContent="Start"}mark()});mark()});
 $("go").onclick=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}$("menu").hidden=true;held=[];fireHeld=false;send();newRound()};
-$("quit").onclick=()=>{wins=[0,0,0,0];$("go").textContent="Start";if(role==="guest"){location.href=location.pathname;return}
+$("quit").onclick=()=>{wins=[0,0,0,0,0,0];$("go").textContent="Start";if(role==="guest"){location.href=location.pathname;return}
   menu("Pick your match.");if(role==="host")toAll({t:"menu"})};
 const viewLabel=()=>$("view").textContent=view3d?"Top view":"3D";
 $("view").onclick=()=>{view3d=!view3d;camAng=null;try{localStorage.setItem("tank3d",view3d?"1":"0")}catch(e){}viewLabel();send()};viewLabel();
@@ -514,10 +518,10 @@ function host(tries=0){
   $("host").disabled=true;say("Opening a room...");
   const code=[...Array(4)].map(()=>"ABCDEFGHJKLMNPQRSTUVWXYZ"[rnd(24)]).join("");
   peer=new Peer(PREFIX+code,PEER_OPTS);
-  peer.on("open",()=>{role="host";wins=[0,0,0,0];state="menu";hosting();lobby();$("go").textContent="Start";
+  peer.on("open",()=>{role="host";wins=[0,0,0,0,0,0];state="menu";hosting();lobby();$("go").textContent="Start";
     lagTimer=setInterval(()=>{toAll({t:"ping",at:performance.now()});lag=Math.min(150,Math.max(0,...guests.map(c=>c.lag||0)))},1000)});
   peer.on("connection",c=>{
-    c.on("open",()=>{const slot=[1,2,3].find(i=>!guests.some(g=>g.slot===i));
+    c.on("open",()=>{const slot=[1,2,3,4,5].find(i=>!guests.some(g=>g.slot===i));
       if(!slot){c.send({t:"full"});setTimeout(()=>c.close(),500);return}
       c.slot=slot;c.map="";guests.push(c);c.send({t:"hi",slot});lobby()});
     c.on("data",m=>{if(!c.slot)return;
